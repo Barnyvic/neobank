@@ -11,6 +11,7 @@ import com.vaultpay.user.dto.request.SetTransactionPinRequest;
 import com.vaultpay.user.dto.request.UpdateProfileRequest;
 import com.vaultpay.user.dto.response.UserResponse;
 import com.vaultpay.user.entity.User;
+import com.vaultpay.user.enums.UserStatus;
 import com.vaultpay.user.mapper.UserMapper;
 import com.vaultpay.user.repository.UserRepository;
 import com.vaultpay.user.service.PinAttemptService;
@@ -92,15 +93,23 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public boolean verifyTransactionPin(Long userId, String pin) {
-        if (pinAttemptService.isLocked(userId)) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", userId.toString()));
+
+        if (user.getStatus() != UserStatus.ACTIVE) {
             throw new BusinessException(
-                    "Transaction PIN is temporarily locked due to too many failed attempts. Please try again later.",
-                    HttpStatus.TOO_MANY_REQUESTS,
-                    ErrorCode.PIN_LOCKED);
+                    "Account is suspended. Please contact support.",
+                    HttpStatus.FORBIDDEN,
+                    ErrorCode.ACCOUNT_LOCKED);
         }
 
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("User", userId));
+        if (pinAttemptService.isLocked(userId)) {
+            throw new BusinessException(
+                    "Account is suspended due to too many failed transaction PIN attempts. Please contact support.",
+                    HttpStatus.FORBIDDEN,
+                    ErrorCode.ACCOUNT_LOCKED);
+        }
+
         if (user.getTransactionPin() == null || user.getTransactionPin().isBlank()) {
             return false;
         }

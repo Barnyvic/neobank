@@ -9,6 +9,7 @@ public final class AuditAction {
     public static final String LOGOUT = "LOGOUT";
     public static final String PROFILE_UPDATED = "PROFILE_UPDATED";
     public static final String TRANSACTION_PIN_SET = "TRANSACTION_PIN_SET";
+    public static final String ACCOUNT_SUSPENDED_PIN_ABUSE = "ACCOUNT_SUSPENDED_PIN_ABUSE";
     public static final String WALLET_CREATED = "WALLET_CREATED";
     public static final String WALLET_FROZEN = "WALLET_FROZEN";
     public static final String WALLET_UNFROZEN = "WALLET_UNFROZEN";

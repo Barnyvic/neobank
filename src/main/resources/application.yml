@@ -106,10 +106,15 @@ app:
     new-recipient-review-threshold: 500000
     large-withdrawal-review-threshold: 1000000
 
+  swagger:
+    enabled: ${SWAGGER_ENABLED:true}
+
 springdoc:
   api-docs:
+    enabled: ${SWAGGER_ENABLED:true}
     path: /api-docs
   swagger-ui:
+    enabled: ${SWAGGER_ENABLED:true}
     path: /swagger-ui.html
 
 management:

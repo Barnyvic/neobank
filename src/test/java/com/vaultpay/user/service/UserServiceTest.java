@@ -306,24 +306,40 @@ class UserServiceTest {
         }
 
         @Test
-        @DisplayName("should throw BusinessException with PIN_LOCKED when PIN is locked")
+        @DisplayName("should throw BusinessException with ACCOUNT_LOCKED when PIN is locked")
         void shouldThrowWhenPinLocked() {
+            User user = defaultUser();
+            when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
             when(pinAttemptService.isLocked(USER_ID)).thenReturn(true);
 
             assertThatThrownBy(() -> userService.verifyTransactionPin(USER_ID, "1234"))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> {
                         BusinessException bex = (BusinessException) ex;
-                        assertThat(bex.getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
-                        assertThat(bex.getErrorCode()).isEqualTo(ErrorCode.PIN_LOCKED);
+                        assertThat(bex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                        assertThat(bex.getErrorCode()).isEqualTo(ErrorCode.ACCOUNT_LOCKED);
                     });
-            verify(userRepository, never()).findById(any());
+        }
+
+        @Test
+        @DisplayName("should throw when account is suspended")
+        void shouldThrowWhenAccountSuspended() {
+            User user = defaultUser();
+            user.setStatus(UserStatus.SUSPENDED);
+            when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+
+            assertThatThrownBy(() -> userService.verifyTransactionPin(USER_ID, "1234"))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> {
+                        BusinessException bex = (BusinessException) ex;
+                        assertThat(bex.getErrorCode()).isEqualTo(ErrorCode.ACCOUNT_LOCKED);
+                    });
+            verify(pinAttemptService, never()).isLocked(any());
         }
 
         @Test
         @DisplayName("should throw ResourceNotFoundException when user not found")
         void shouldThrowWhenUserNotFound() {
-            when(pinAttemptService.isLocked(USER_ID)).thenReturn(false);
             when(userRepository.findById(USER_ID)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> userService.verifyTransactionPin(USER_ID, "1234"))

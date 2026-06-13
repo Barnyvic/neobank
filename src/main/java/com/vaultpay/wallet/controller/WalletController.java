@@ -3,6 +3,9 @@ package com.vaultpay.wallet.controller;
 import com.vaultpay.auth.security.UserPrincipal;
 import com.vaultpay.common.dto.ApiResponse;
 import com.vaultpay.common.exception.UnauthorizedException;
+import com.vaultpay.common.util.FilenameUtils;
+import com.vaultpay.transaction.enums.StatementExportFormat;
+import com.vaultpay.transaction.service.AccountStatementService;
 import com.vaultpay.wallet.dto.request.CreateWalletRequest;
 import com.vaultpay.wallet.dto.response.BalanceResponse;
 import com.vaultpay.wallet.dto.response.WalletResponse;
@@ -11,12 +14,15 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @RestController
@@ -26,6 +32,7 @@ import java.util.List;
 public class WalletController {
 
     private final WalletService walletService;
+    private final AccountStatementService accountStatementService;
 
     @PostMapping
     @Operation(summary = "Create a new wallet")
@@ -59,6 +66,32 @@ public class WalletController {
         return ResponseEntity.ok(ApiResponse.success(response));
     }
 
+    @GetMapping("/{walletId}/statement")
+    @Operation(summary = "Export wallet account statement as CSV or PDF")
+    public ResponseEntity<byte[]> exportStatement(
+            @PathVariable Long walletId,
+            @RequestParam LocalDateTime from,
+            @RequestParam LocalDateTime to,
+            @RequestParam(defaultValue = "csv") StatementExportFormat format) {
+        Long userId = getCurrentUserId();
+        UserPrincipal principal = getCurrentUserPrincipal();
+        String fileBaseName = FilenameUtils.sanitizeForFilename(
+                principal.getUser().getFirstName() + " " + principal.getUser().getLastName());
+        byte[] content = accountStatementService.exportStatement(walletId, userId, from, to, format);
+
+        if (format == StatementExportFormat.PDF) {
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"statement-" + fileBaseName + ".pdf\"")
+                    .contentType(MediaType.APPLICATION_PDF)
+                    .body(content);
+        }
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"statement-" + fileBaseName + ".csv\"")
+                .contentType(MediaType.parseMediaType("text/csv"))
+                .body(content);
+    }
+
     @PostMapping("/{walletId}/freeze")
     @Operation(summary = "Freeze a wallet")
     public ResponseEntity<ApiResponse<Void>> freezeWallet(@PathVariable Long walletId) {
@@ -76,10 +109,14 @@ public class WalletController {
     }
 
     private Long getCurrentUserId() {
+        return getCurrentUserPrincipal().getUser().getId();
+    }
+
+    private UserPrincipal getCurrentUserPrincipal() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated() || !(auth.getPrincipal() instanceof UserPrincipal)) {
             throw new UnauthorizedException("Authentication required");
         }
-        return ((UserPrincipal) auth.getPrincipal()).getUser().getId();
+        return (UserPrincipal) auth.getPrincipal();
     }
 }

@@ -1,5 +1,6 @@
 package com.vaultpay.auth.security;
 
+import com.vaultpay.common.config.SwaggerProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -23,12 +24,15 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final CorsConfigurationSource corsConfigurationSource;
+    private final SwaggerProperties swaggerProperties;
 
     public SecurityConfig(
             JwtAuthenticationFilter jwtAuthenticationFilter,
-            CorsConfigurationSource corsConfigurationSource) {
+            CorsConfigurationSource corsConfigurationSource,
+            SwaggerProperties swaggerProperties) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
         this.corsConfigurationSource = corsConfigurationSource;
+        this.swaggerProperties = swaggerProperties;
     }
 
     @Bean
@@ -38,19 +42,20 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .headers(this::configureSecurityHeaders)
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(
-                                "/api/v1/auth/register",
-                                "/api/v1/auth/login",
-                                "/api/v1/auth/refresh",
-                                "/api/v1/paystack/webhook",
-                                "/swagger-ui/**",
-                                "/api-docs/**",
-                                "/actuator/health"
-                        ).permitAll()
-                        .requestMatchers("/api/v1/fraud/**").hasRole("ADMIN")
-                        .anyRequest().authenticated()
-                )
+                .authorizeHttpRequests(auth -> {
+                    auth.requestMatchers(
+                            "/api/v1/auth/register",
+                            "/api/v1/auth/login",
+                            "/api/v1/auth/refresh",
+                            "/api/v1/paystack/webhook",
+                            "/actuator/health"
+                    ).permitAll();
+                    if (swaggerProperties.isEnabled()) {
+                        auth.requestMatchers("/swagger-ui/**", "/api-docs/**").permitAll();
+                    }
+                    auth.requestMatchers("/api/v1/fraud/**").hasRole("ADMIN");
+                    auth.anyRequest().authenticated();
+                })
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }

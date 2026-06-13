@@ -32,9 +32,11 @@ public class User extends Auditable {
     private String lastName;
 
     @Column(name = "password_hash", nullable = false)
+    @ToString.Exclude
     private String passwordHash;
 
     @Column(name = "transaction_pin")
+    @ToString.Exclude
     private String transactionPin;
 
     @Enumerated(EnumType.STRING)

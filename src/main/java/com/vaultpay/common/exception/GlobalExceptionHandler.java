@@ -2,6 +2,7 @@ package com.vaultpay.common.exception;
 
 import com.vaultpay.common.dto.ApiResponse;
 import com.vaultpay.common.logging.MdcKeys;
+import com.vaultpay.common.logging.SensitiveFieldNames;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -106,8 +107,12 @@ public class GlobalExceptionHandler {
         ex.getBindingResult().getAllErrors().forEach(error -> {
             String fieldName = ((FieldError) error).getField();
             String errorMessage = error.getDefaultMessage();
+            if (SensitiveFieldNames.isSensitive(fieldName)) {
+                errorMessage = "Invalid value";
+            }
             fieldErrors.put(fieldName, errorMessage);
         });
+        log.warn("Validation failed for {} field(s) on {}", fieldErrors.size(), request.getRequestURI());
         ApiResponse<Map<String, String>> response = ApiResponse.<Map<String, String>>builder()
                 .success(false)
                 .message("Validation failed")

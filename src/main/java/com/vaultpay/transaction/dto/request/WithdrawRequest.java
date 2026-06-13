@@ -1,5 +1,7 @@
 package com.vaultpay.transaction.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.*;
 
 import java.math.BigDecimal;
@@ -23,6 +25,8 @@ public record WithdrawRequest(
 
         @NotBlank(message = "Transaction PIN is required")
         @Pattern(regexp = "^\\d{4,6}$", message = "PIN must be 4-6 digits")
+        @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+        @Schema(accessMode = Schema.AccessMode.WRITE_ONLY)
         String transactionPin,
 
         String idempotencyKey

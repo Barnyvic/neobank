@@ -2,6 +2,7 @@ package com.vaultpay.user.service.impl;
 
 import com.vaultpay.common.config.SecurityProperties;
 import com.vaultpay.user.service.PinAttemptService;
+import com.vaultpay.user.service.UserAccountLockService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -16,6 +17,7 @@ public class PinAttemptServiceImpl implements PinAttemptService {
 
     private final StringRedisTemplate redisTemplate;
     private final SecurityProperties securityProperties;
+    private final UserAccountLockService userAccountLockService;
 
     @Override
     public void recordFailure(Long userId) {
@@ -23,6 +25,9 @@ public class PinAttemptServiceImpl implements PinAttemptService {
         Long count = redisTemplate.opsForValue().increment(key);
         if (count != null && count == 1L) {
             redisTemplate.expire(key, securityProperties.getPin().getLockoutMinutes(), TimeUnit.MINUTES);
+        }
+        if (count != null && count >= securityProperties.getPin().getMaxAttempts()) {
+            userAccountLockService.suspendForPinAbuse(userId);
         }
     }
 

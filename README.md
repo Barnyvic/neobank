@@ -145,7 +145,7 @@ Base path: `/api/v1`. Protected routes require `Authorization: Bearer <access_to
 |------|----------------------|
 | **Auth** | `POST /auth/register`, `/login`, `/refresh`, `/logout` |
 | **Users** | `GET/PUT /users/me`, `POST /users/me/transaction-pin` |
-| **Wallets** | `POST /wallets`, `GET /wallets`, `GET /wallets/{id}`, `GET /wallets/{id}/balance` |
+| **Wallets** | `POST /wallets`, `GET /wallets`, `GET /wallets/{id}`, `GET /wallets/{id}/balance`, `GET /wallets/{id}/statement?from=&to=&format=csv\|pdf` |
 | **Transactions** | `POST /transactions/transfer`, `/fund`, `/withdraw`; `GET /transactions/{reference}`, `/wallet/{walletId}` |
 | **Fraud (admin)** | `GET /fraud/alerts`, `PATCH /fraud/alerts/{id}` — requires `ROLE_ADMIN` |
 | **Paystack** | `POST /paystack/webhook` (unsigned from Paystack; signature header required) |
@@ -287,6 +287,7 @@ mvn spring-boot:run -Dspring-boot.run.profiles=dev
 | `PAYSTACK_SECRET_KEY` | Paystack API + webhook HMAC verification |
 | `REDIS_HOST`, `REDIS_PORT` | Redis (set in Compose / `application.yml` for dev) |
 | `SERVER_PORT`, `SPRING_PROFILES_ACTIVE` | Server binding and profile |
+| `SWAGGER_ENABLED` | Enable OpenAPI/Swagger UI (`false` in production) |
 
 Fraud limits are configured under `app.fraud` in `application.yml` (amount caps, velocity windows, review thresholds). Set `app.fraud.enabled: false` to disable checks in a local environment.
 

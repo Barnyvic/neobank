@@ -82,4 +82,16 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
             """)
     long countCompletedTransfersToRecipient(
             @Param("userId") Long userId, @Param("recipientWalletNumber") String recipientWalletNumber);
+
+    @Query("""
+            SELECT t FROM Transaction t
+            WHERE (t.sourceWallet.id = :walletId OR t.destWallet.id = :walletId)
+            AND t.createdAt >= :from
+            AND t.createdAt <= :to
+            ORDER BY t.createdAt ASC, t.id ASC
+            """)
+    java.util.List<Transaction> findStatementTransactions(
+            @Param("walletId") Long walletId,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to);
 }
