@@ -1,6 +1,5 @@
-package com.vaultpay.transaction.listener;
+package com.vaultpay.transaction.retry;
 
-import com.vaultpay.common.event.WithdrawalFailedEvent;
 import com.vaultpay.common.exception.BusinessException;
 import com.vaultpay.paystack.dto.InitiateTransferResponse;
 import com.vaultpay.paystack.dto.TransferRecipientResponse;
@@ -10,17 +9,15 @@ import com.vaultpay.transaction.enums.TransactionStatus;
 import com.vaultpay.transaction.enums.TransactionType;
 import com.vaultpay.transaction.repository.TransactionRepository;
 import com.vaultpay.transaction.service.RefundService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
-import org.springframework.scheduling.TaskScheduler;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -31,8 +28,8 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
-@DisplayName("WithdrawalRetryListener Tests")
-class WithdrawalRetryListenerTest {
+@DisplayName("WithdrawalRetryProcessor Tests")
+class WithdrawalRetryProcessorTest {
 
     @Mock
     private PaystackService paystackService;
@@ -44,28 +41,35 @@ class WithdrawalRetryListenerTest {
     private RefundService refundService;
 
     @Mock
-    private ApplicationEventPublisher eventPublisher;
+    private WithdrawalRetryQueue withdrawalRetryQueue;
 
-    @Mock
-    private TaskScheduler taskScheduler;
+    private WithdrawalRetryProperties properties;
 
-    @InjectMocks
-    private WithdrawalRetryListener listener;
+    private WithdrawalRetryProcessor processor;
 
-    private WithdrawalFailedEvent createEvent(int attemptNumber) {
-        return new WithdrawalFailedEvent(
-                this, 100L, "WTH-TEST", "058", "0123456789",
+    @BeforeEach
+    void setUp() {
+        properties = new WithdrawalRetryProperties();
+        properties.setMaxRetries(3);
+        properties.setBaseDelayMs(2000);
+        processor = new WithdrawalRetryProcessor(
+                paystackService, transactionRepository, refundService, withdrawalRetryQueue, properties);
+    }
+
+    private WithdrawalRetryJob createJob(int attemptNumber) {
+        return new WithdrawalRetryJob(
+                100L, "WTH-TEST", "058", "0123456789",
                 BigDecimal.valueOf(5000), "NGN", attemptNumber);
     }
 
     @Nested
-    @DisplayName("onWithdrawalFailed")
-    class OnWithdrawalFailed {
+    @DisplayName("process")
+    class Process {
 
         @Test
         @DisplayName("should retry and update to PROCESSING on success")
         void shouldRetryAndUpdateOnSuccess() {
-            WithdrawalFailedEvent event = createEvent(1);
+            WithdrawalRetryJob job = createJob(1);
 
             TransferRecipientResponse.RecipientData recipientData = new TransferRecipientResponse.RecipientData();
             recipientData.setRecipientCode("RCP_test123");
@@ -91,7 +95,7 @@ class WithdrawalRetryListenerTest {
             when(transactionRepository.findByReference("WTH-TEST")).thenReturn(Optional.of(txn));
             when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> inv.getArgument(0));
 
-            listener.onWithdrawalFailed(event);
+            processor.process(job);
 
             assertThat(txn.getStatus()).isEqualTo(TransactionStatus.PROCESSING);
             verify(refundService, never()).reverseTransaction(any());
@@ -100,7 +104,7 @@ class WithdrawalRetryListenerTest {
         @Test
         @DisplayName("should auto-refund when max retries exceeded")
         void shouldAutoRefundWhenMaxRetriesExceeded() {
-            WithdrawalFailedEvent event = createEvent(4);
+            WithdrawalRetryJob job = createJob(4);
 
             Transaction txn = Transaction.builder()
                     .id(100L).reference("WTH-TEST").status(TransactionStatus.EXTERNAL_FAILED)
@@ -109,7 +113,7 @@ class WithdrawalRetryListenerTest {
             when(transactionRepository.findByReference("WTH-TEST")).thenReturn(Optional.of(txn));
             when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> inv.getArgument(0));
 
-            listener.onWithdrawalFailed(event);
+            processor.process(job);
 
             assertThat(txn.getStatus()).isEqualTo(TransactionStatus.FAILED);
             verify(refundService).reverseTransaction("WTH-TEST");
@@ -117,23 +121,26 @@ class WithdrawalRetryListenerTest {
         }
 
         @Test
-        @DisplayName("should schedule retry via TaskScheduler on non-final failure")
-        void shouldScheduleRetryOnNonFinalFailure() {
-            WithdrawalFailedEvent event = createEvent(1);
+        @DisplayName("should enqueue next retry in Redis on non-final failure")
+        void shouldEnqueueRetryOnNonFinalFailure() {
+            WithdrawalRetryJob job = createJob(1);
 
             when(paystackService.createTransferRecipient(any(), any(), any()))
                     .thenThrow(new BusinessException("Paystack down", HttpStatus.SERVICE_UNAVAILABLE));
 
-            listener.onWithdrawalFailed(event);
+            processor.process(job);
 
-            verify(taskScheduler).schedule(any(Runnable.class), any(Instant.class));
+            ArgumentCaptor<WithdrawalRetryJob> jobCaptor = ArgumentCaptor.forClass(WithdrawalRetryJob.class);
+            verify(withdrawalRetryQueue).schedule(jobCaptor.capture(), any(Instant.class));
+            assertThat(jobCaptor.getValue().attemptNumber()).isEqualTo(2);
+            assertThat(jobCaptor.getValue().reference()).isEqualTo("WTH-TEST");
             verify(refundService, never()).reverseTransaction(any());
         }
 
         @Test
         @DisplayName("should auto-refund on final retry failure")
         void shouldAutoRefundOnFinalRetryFailure() {
-            WithdrawalFailedEvent event = createEvent(3);
+            WithdrawalRetryJob job = createJob(3);
 
             when(paystackService.createTransferRecipient(any(), any(), any()))
                     .thenThrow(new BusinessException("Paystack down", HttpStatus.SERVICE_UNAVAILABLE));
@@ -145,33 +152,11 @@ class WithdrawalRetryListenerTest {
             when(transactionRepository.findByReference("WTH-TEST")).thenReturn(Optional.of(txn));
             when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> inv.getArgument(0));
 
-            listener.onWithdrawalFailed(event);
+            processor.process(job);
 
             assertThat(txn.getStatus()).isEqualTo(TransactionStatus.FAILED);
             verify(refundService).reverseTransaction("WTH-TEST");
-            verify(taskScheduler, never()).schedule(any(Runnable.class), any(Instant.class));
-        }
-
-        @Test
-        @DisplayName("scheduled retry should publish event with incremented attempt number")
-        void scheduledRetryShouldPublishWithIncrementedAttempt() {
-            WithdrawalFailedEvent event = createEvent(2);
-
-            when(paystackService.createTransferRecipient(any(), any(), any()))
-                    .thenThrow(new BusinessException("Paystack down", HttpStatus.SERVICE_UNAVAILABLE));
-
-            ArgumentCaptor<Runnable> runnableCaptor = ArgumentCaptor.forClass(Runnable.class);
-
-            listener.onWithdrawalFailed(event);
-
-            verify(taskScheduler).schedule(runnableCaptor.capture(), any(Instant.class));
-
-            runnableCaptor.getValue().run();
-
-            ArgumentCaptor<WithdrawalFailedEvent> eventCaptor = ArgumentCaptor.forClass(WithdrawalFailedEvent.class);
-            verify(eventPublisher).publishEvent(eventCaptor.capture());
-            assertThat(eventCaptor.getValue().getAttemptNumber()).isEqualTo(3);
-            assertThat(eventCaptor.getValue().getReference()).isEqualTo("WTH-TEST");
+            verify(withdrawalRetryQueue, never()).schedule(any(), any());
         }
     }
 }

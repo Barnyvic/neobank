@@ -7,7 +7,6 @@ import com.vaultpay.common.audit.AuditEntityType;
 import com.vaultpay.common.audit.AuditService;
 import com.vaultpay.common.event.TransactionCompletedEvent;
 import com.vaultpay.common.event.WalletFundedEvent;
-import com.vaultpay.common.event.WithdrawalFailedEvent;
 import com.vaultpay.common.exception.*;
 import com.vaultpay.ledger.entity.LedgerAccount;
 import com.vaultpay.ledger.repository.LedgerAccountRepository;
@@ -30,6 +29,8 @@ import com.vaultpay.fraud.service.FraudDetectionService;
 import com.vaultpay.transaction.service.TransactionLockService;
 import com.vaultpay.transaction.service.TransactionService;
 import com.vaultpay.transaction.service.TransactionThrottleService;
+import com.vaultpay.transaction.retry.WithdrawalRetryJob;
+import com.vaultpay.transaction.retry.WithdrawalRetryQueue;
 import com.vaultpay.user.service.UserService;
 import com.vaultpay.wallet.entity.Wallet;
 import com.vaultpay.wallet.enums.WalletStatus;
@@ -50,6 +51,7 @@ import static com.vaultpay.common.util.MoneyUtil.*;
 import static com.vaultpay.common.util.ReferenceGenerator.generate;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -74,6 +76,7 @@ public class TransactionServiceImpl implements TransactionService {
     private final ApplicationEventPublisher eventPublisher;
     private final ObjectMapper objectMapper;
     private final AuditService auditService;
+    private final WithdrawalRetryQueue withdrawalRetryQueue;
 
     @Override
     @Transactional
@@ -357,10 +360,16 @@ public class TransactionServiceImpl implements TransactionService {
                 transaction.setStatus(TransactionStatus.EXTERNAL_FAILED);
                 transactionRepository.save(transaction);
 
-                eventPublisher.publishEvent(new WithdrawalFailedEvent(
-                        this, transaction.getId(), reference,
-                        request.bankCode(), request.accountNumber(),
-                        request.amount(), lockedWallet.getCurrency().name(), 1));
+                withdrawalRetryQueue.schedule(
+                        new WithdrawalRetryJob(
+                                transaction.getId(),
+                                reference,
+                                request.bankCode(),
+                                request.accountNumber(),
+                                request.amount(),
+                                lockedWallet.getCurrency().name(),
+                                1),
+                        Instant.now());
             }
 
             return TransactionResponse.from(transaction);

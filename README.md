@@ -111,7 +111,7 @@ That design supports reconciliation, reversals, and future extraction of the led
 |-------|----------------|-------------------|
 | `WalletFundedEvent` | Funding completes | Extension point (notifications, analytics). |
 | `TransactionCompletedEvent` | Transfer / withdrawal completes | Extension point. |
-| `WithdrawalFailedEvent` | Paystack transfer initiation fails | `WithdrawalRetryListener` retries with backoff (max 3), then refunds. |
+| Withdrawal retry job (Redis) | Paystack transfer initiation fails | Sorted-set queue (`withdrawal:retry:queue`); scheduler polls and retries with backoff (max 3), then refunds. Survives restarts. |
 | `TransactionReversedEvent` | Refund/reversal completes | Extension point. |
 
 ---

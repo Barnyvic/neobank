@@ -93,6 +93,9 @@ class TransactionServiceTest {
     @Mock
     private com.vaultpay.common.audit.AuditService auditService;
 
+    @Mock
+    private com.vaultpay.transaction.retry.WithdrawalRetryQueue withdrawalRetryQueue;
+
     @InjectMocks
     private TransactionServiceImpl transactionService;
 
@@ -553,7 +556,7 @@ class TransactionServiceTest {
             TransactionResponse response = transactionService.withdraw(USER_ID, request);
 
             assertThat(response.status()).isEqualTo("EXTERNAL_FAILED");
-            verify(eventPublisher).publishEvent(any(com.vaultpay.common.event.WithdrawalFailedEvent.class));
+            verify(withdrawalRetryQueue).schedule(any(com.vaultpay.transaction.retry.WithdrawalRetryJob.class), any());
             verify(lockService).releaseLock(USER_ID, 1L);
         }
     }

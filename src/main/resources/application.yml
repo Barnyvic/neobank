@@ -110,6 +110,13 @@ app:
     new-recipient-review-threshold: 500000
     large-withdrawal-review-threshold: 1000000
 
+  withdrawal-retry:
+    enabled: true
+    poll-interval-ms: 1000
+    base-delay-ms: 2000
+    max-retries: 3
+    batch-size: 10
+
   swagger:
     enabled: ${SWAGGER_ENABLED:true}
 
