@@ -77,6 +77,9 @@ class AuthServiceTest {
     private LoginAttemptService loginAttemptService;
 
     @Mock
+    private LoginRateLimitService loginRateLimitService;
+
+    @Mock
     private TokenBlacklistService tokenBlacklistService;
 
     @Mock

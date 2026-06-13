@@ -9,6 +9,7 @@ import com.vaultpay.auth.service.AccessTokenStore;
 import com.vaultpay.auth.service.AuthService;
 import com.vaultpay.auth.service.JwtService;
 import com.vaultpay.auth.service.LoginAttemptService;
+import com.vaultpay.auth.service.LoginRateLimitService;
 import com.vaultpay.auth.service.RefreshTokenStore;
 import com.vaultpay.auth.service.TokenBlacklistService;
 import com.vaultpay.common.audit.AuditAction;
@@ -48,6 +49,7 @@ public class AuthServiceImpl implements AuthService {
     private final JwtService jwtService;
     private final RefreshTokenStore refreshTokenStore;
     private final LoginAttemptService loginAttemptService;
+    private final LoginRateLimitService loginRateLimitService;
     private final TokenBlacklistService tokenBlacklistService;
     private final AccessTokenStore accessTokenStore;
     private final WalletService walletService;
@@ -101,6 +103,8 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public AuthResponse login(LoginRequest request) {
         String email = request.email().trim().toLowerCase();
+
+        loginRateLimitService.checkAllowed(email);
 
         if (loginAttemptService.isLocked(email)) {
             throw new BusinessException(

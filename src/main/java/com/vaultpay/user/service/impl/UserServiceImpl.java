@@ -1,5 +1,6 @@
 package com.vaultpay.user.service.impl;
 
+import com.vaultpay.auth.service.RefreshTokenStore;
 import com.vaultpay.common.audit.AuditAction;
 import com.vaultpay.common.audit.AuditEntityType;
 import com.vaultpay.common.audit.AuditService;
@@ -7,6 +8,8 @@ import com.vaultpay.common.exception.BusinessException;
 import com.vaultpay.common.exception.DuplicateResourceException;
 import com.vaultpay.common.exception.ErrorCode;
 import com.vaultpay.common.exception.ResourceNotFoundException;
+import com.vaultpay.common.exception.UnauthorizedException;
+import com.vaultpay.user.dto.request.CloseAccountRequest;
 import com.vaultpay.user.dto.request.SetTransactionPinRequest;
 import com.vaultpay.user.dto.request.UpdateProfileRequest;
 import com.vaultpay.user.dto.response.UserResponse;
@@ -16,11 +19,17 @@ import com.vaultpay.user.mapper.UserMapper;
 import com.vaultpay.user.repository.UserRepository;
 import com.vaultpay.user.service.PinAttemptService;
 import com.vaultpay.user.service.UserService;
+import com.vaultpay.wallet.entity.Wallet;
+import com.vaultpay.wallet.enums.WalletStatus;
+import com.vaultpay.wallet.repository.WalletRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 
 @Service
@@ -28,8 +37,10 @@ import java.util.Map;
 public class UserServiceImpl implements UserService {
 
     private final UserRepository userRepository;
+    private final WalletRepository walletRepository;
     private final PasswordEncoder passwordEncoder;
     private final PinAttemptService pinAttemptService;
+    private final RefreshTokenStore refreshTokenStore;
     private final AuditService auditService;
 
     @Override
@@ -121,5 +132,46 @@ public class UserServiceImpl implements UserService {
             pinAttemptService.recordFailure(userId);
         }
         return matches;
+    }
+
+    @Override
+    @Transactional
+    public void closeAccount(Long userId, CloseAccountRequest request) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", userId));
+
+        if (user.getStatus() == UserStatus.CLOSED) {
+            throw new BusinessException("Account is already closed", HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST);
+        }
+
+        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            throw new UnauthorizedException("Invalid password");
+        }
+
+        List<Wallet> wallets = walletRepository.findByUserId(userId);
+        for (Wallet wallet : wallets) {
+            if (wallet.getBalance().compareTo(BigDecimal.ZERO) != 0) {
+                throw new BusinessException(
+                        "All wallet balances must be zero before closing your account",
+                        HttpStatus.BAD_REQUEST,
+                        ErrorCode.BAD_REQUEST);
+            }
+        }
+
+        user.setStatus(UserStatus.CLOSED);
+        userRepository.save(user);
+
+        for (Wallet wallet : wallets) {
+            wallet.setStatus(WalletStatus.CLOSED);
+        }
+        walletRepository.saveAll(wallets);
+        refreshTokenStore.revokeAllForUser(userId);
+
+        auditService.record(
+                AuditEntityType.USER,
+                userId,
+                AuditAction.ACCOUNT_CLOSED,
+                userId,
+                Map.of("walletCount", wallets.size()));
     }
 }

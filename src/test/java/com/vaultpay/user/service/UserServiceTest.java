@@ -4,6 +4,8 @@ import com.vaultpay.common.exception.BusinessException;
 import com.vaultpay.common.exception.DuplicateResourceException;
 import com.vaultpay.common.exception.ErrorCode;
 import com.vaultpay.common.exception.ResourceNotFoundException;
+import com.vaultpay.common.exception.UnauthorizedException;
+import com.vaultpay.user.dto.request.CloseAccountRequest;
 import com.vaultpay.user.dto.request.SetTransactionPinRequest;
 import com.vaultpay.user.dto.request.UpdateProfileRequest;
 import com.vaultpay.user.dto.response.UserResponse;
@@ -13,6 +15,10 @@ import com.vaultpay.user.enums.UserStatus;
 import com.vaultpay.user.repository.UserRepository;
 import com.vaultpay.user.service.PinAttemptService;
 import com.vaultpay.user.service.impl.UserServiceImpl;
+import com.vaultpay.wallet.entity.Wallet;
+import com.vaultpay.wallet.enums.Currency;
+import com.vaultpay.wallet.enums.WalletStatus;
+import com.vaultpay.wallet.repository.WalletRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -25,6 +31,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDateTime;
+import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,10 +57,16 @@ class UserServiceTest {
     private UserRepository userRepository;
 
     @Mock
+    private WalletRepository walletRepository;
+
+    @Mock
     private PasswordEncoder passwordEncoder;
 
     @Mock
     private PinAttemptService pinAttemptService;
+
+    @Mock
+    private com.vaultpay.auth.service.RefreshTokenStore refreshTokenStore;
 
     @Mock
     private com.vaultpay.common.audit.AuditService auditService;
@@ -344,6 +358,75 @@ class UserServiceTest {
 
             assertThatThrownBy(() -> userService.verifyTransactionPin(USER_ID, "1234"))
                     .isInstanceOf(ResourceNotFoundException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("closeAccount")
+    class CloseAccount {
+
+        @Test
+        @DisplayName("should close account and wallets when password is valid and balances are zero")
+        void shouldCloseAccountWhenValid() {
+            User user = defaultUser();
+            Wallet wallet = Wallet.builder()
+                    .id(10L)
+                    .user(user)
+                    .walletNumber("1234567890")
+                    .currency(Currency.NGN)
+                    .balance(BigDecimal.ZERO)
+                    .status(WalletStatus.ACTIVE)
+                    .build();
+            when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+            when(passwordEncoder.matches("password", user.getPasswordHash())).thenReturn(true);
+            when(walletRepository.findByUserId(USER_ID)).thenReturn(List.of(wallet));
+
+            userService.closeAccount(USER_ID, new CloseAccountRequest("password"));
+
+            assertThat(user.getStatus()).isEqualTo(UserStatus.CLOSED);
+            assertThat(wallet.getStatus()).isEqualTo(WalletStatus.CLOSED);
+            verify(walletRepository).saveAll(List.of(wallet));
+            verify(refreshTokenStore).revokeAllForUser(USER_ID);
+            verify(auditService).record(
+                    com.vaultpay.common.audit.AuditEntityType.USER,
+                    USER_ID,
+                    com.vaultpay.common.audit.AuditAction.ACCOUNT_CLOSED,
+                    USER_ID,
+                    java.util.Map.of("walletCount", 1));
+        }
+
+        @Test
+        @DisplayName("should reject close when wallet balance is not zero")
+        void shouldRejectWhenBalanceNotZero() {
+            User user = defaultUser();
+            Wallet wallet = Wallet.builder()
+                    .id(10L)
+                    .user(user)
+                    .walletNumber("1234567890")
+                    .currency(Currency.NGN)
+                    .balance(BigDecimal.valueOf(100))
+                    .status(WalletStatus.ACTIVE)
+                    .build();
+            when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+            when(passwordEncoder.matches("password", user.getPasswordHash())).thenReturn(true);
+            when(walletRepository.findByUserId(USER_ID)).thenReturn(List.of(wallet));
+
+            assertThatThrownBy(() -> userService.closeAccount(USER_ID, new CloseAccountRequest("password")))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("zero");
+            verify(refreshTokenStore, never()).revokeAllForUser(any());
+        }
+
+        @Test
+        @DisplayName("should reject close when password is invalid")
+        void shouldRejectWhenPasswordInvalid() {
+            User user = defaultUser();
+            when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+            when(passwordEncoder.matches("wrong", user.getPasswordHash())).thenReturn(false);
+
+            assertThatThrownBy(() -> userService.closeAccount(USER_ID, new CloseAccountRequest("wrong")))
+                    .isInstanceOf(UnauthorizedException.class);
+            verify(walletRepository, never()).findByUserId(any());
         }
     }
 }

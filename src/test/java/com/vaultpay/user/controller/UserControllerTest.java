@@ -6,6 +6,7 @@ import com.vaultpay.auth.service.JwtService;
 import com.vaultpay.auth.service.TokenBlacklistService;
 import com.vaultpay.common.exception.GlobalExceptionHandler;
 import com.vaultpay.common.ratelimit.RateLimitingFilter;
+import com.vaultpay.user.dto.request.CloseAccountRequest;
 import com.vaultpay.user.dto.request.SetTransactionPinRequest;
 import com.vaultpay.user.dto.request.UpdateProfileRequest;
 import com.vaultpay.user.dto.response.UserResponse;
@@ -199,6 +200,27 @@ class UserControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isUnauthorized());
+        }
+    }
+
+    @Nested
+    @DisplayName("POST /api/v1/users/me/close")
+    class CloseAccount {
+
+        @Test
+        @DisplayName("should return 200 when password is provided")
+        void shouldReturn200WhenValid() throws Exception {
+            CloseAccountRequest request = new CloseAccountRequest("SecurePass1!");
+
+            mockMvc.perform(post("/api/v1/users/me/close")
+                            .with(withUserPrincipal())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(request)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.message").value("Account closed successfully"));
+
+            verify(userService).closeAccount(eq(USER_ID), any(CloseAccountRequest.class));
         }
     }
 }

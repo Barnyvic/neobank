@@ -164,7 +164,7 @@ Interactive docs when running: [Swagger UI](http://localhost:8080/swagger-ui.htm
 | **Authentication** | RS256 JWT (minimal claims), Redis-backed sessions, refresh token rotation, logout blacklist. |
 | **Passwords & PINs** | BCrypt hashing; login / PIN attempt lockouts (Redis). |
 | **Input validation** | `spring-boot-starter-validation` + `@Valid` on request DTOs (`@Email`, `@Size`, `@Pattern`, etc.). |
-| **Rate limiting** | Bucket4j filter on public, auth, and login routes. |
+| **Rate limiting** | Bucket4j (Redis-backed) on public, auth, and login routes; per-email login throttle in auth service. Client IP comes from `request.getRemoteAddr()` — spoofed `X-Forwarded-For` is ignored unless `SERVER_FORWARD_HEADERS_STRATEGY=native` with trusted proxy regex. |
 | **Paystack webhooks** | HMAC signature verification before any state change. |
 | **API errors** | No stack traces or internal messages in HTTP responses (`server.error.include-*: never`). |
 | **CSRF** | Disabled intentionally — stateless JWT API (no cookie session). |

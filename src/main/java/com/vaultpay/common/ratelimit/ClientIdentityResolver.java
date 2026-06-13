@@ -20,14 +20,6 @@ public class ClientIdentityResolver {
     }
 
     public String resolveClientIp(HttpServletRequest request) {
-        String forwardedFor = request.getHeader("X-Forwarded-For");
-        if (forwardedFor != null && !forwardedFor.isBlank()) {
-            String first = forwardedFor.split(",")[0].trim();
-            if (!first.isBlank()) {
-                return first;
-            }
-        }
         return request.getRemoteAddr();
     }
 }
-

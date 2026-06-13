@@ -3,6 +3,7 @@ package com.vaultpay.user.controller;
 import com.vaultpay.auth.security.UserPrincipal;
 import com.vaultpay.common.dto.ApiResponse;
 import com.vaultpay.common.exception.UnauthorizedException;
+import com.vaultpay.user.dto.request.CloseAccountRequest;
 import com.vaultpay.user.dto.request.SetTransactionPinRequest;
 import com.vaultpay.user.dto.request.UpdateProfileRequest;
 import com.vaultpay.user.dto.response.UserResponse;
@@ -46,6 +47,14 @@ public class UserController {
         Long userId = getCurrentUserId();
         userService.setTransactionPin(userId, request);
         return ResponseEntity.ok(ApiResponse.success("Transaction PIN set successfully", null));
+    }
+
+    @PostMapping("/me/close")
+    @Operation(summary = "Permanently close the current user's account")
+    public ResponseEntity<ApiResponse<Void>> closeAccount(@Valid @RequestBody CloseAccountRequest request) {
+        Long userId = getCurrentUserId();
+        userService.closeAccount(userId, request);
+        return ResponseEntity.ok(ApiResponse.success("Account closed successfully", null));
     }
 
     private Long getCurrentUserId() {
