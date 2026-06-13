@@ -44,7 +44,7 @@ That design supports reconciliation, reversals, and future extraction of the led
 | Persistence | PostgreSQL 16, Spring Data JPA, Flyway migrations |
 | Cache / rate limits | **Redis** (wallet balance cache, login attempt counters, transfer throttle keys, refresh tokens) |
 | Payments | Paystack REST API + signed webhooks |
-| Resilience | Resilience4j (retries, circuit breaker on Paystack HTTP) |
+| Resilience | Paystack HTTP timeouts + connection pool; async withdrawal retries |
 | Ops | Docker, Docker Compose (app + Postgres + Redis) |
 
 ---
@@ -126,7 +126,7 @@ Flyway migrations under `src/main/resources/db/migration/`:
 | V2 | `wallets` |
 | V3 | `ledger_accounts`, `journal_entries`, `ledger_entries` |
 | V4 | `transactions` |
-| V5 | `audit_log` |
+| V5 | `audit_logs` — persisted security and business audit trail |
 | V7 | `roles` (RBAC) |
 | V8+ | Reversal fields, optimistic locking (`version`) on transactions |
 | V10 | `fraud_alerts` for flagged / blocked activity |
@@ -189,7 +189,7 @@ Use **exact origins** (scheme + host + port), not `*` when `allow-credentials` i
 - Restrict Swagger/actuator in production (`application-prod.yml` already disables Swagger).
 - WAF / DDoS protection in front of the API.
 - Dependency scanning (`mvn dependency-check` or GitHub Dependabot).
-- Audit logs (`audit_log` table + interceptor) for sensitive actions.
+- Audit logs (`audit_logs` table + `AuditService` + HTTP interceptor) for sensitive actions; entries use `REQUIRES_NEW` so failed transactions still leave an audit record where applicable.
 - Never log access tokens, refresh tokens, PINs, or full card/account numbers.
 
 ---
@@ -204,7 +204,7 @@ Use **exact origins** (scheme + host + port), not `*` when `allow-credentials` i
 | **Per-wallet transaction lock** | Prevents overlapping withdraw/transfer on the same wallet. |
 | **Transfer throttle (Redis)** | Blocks identical amount + recipient retries within 30 seconds. |
 | **Fraud detection** | Configurable limits on amount, daily volume, and velocity; soft flags for new recipients and large withdrawals. |
-| **Paystack resilience** | Timeouts, retries, circuit breaker on outbound HTTP (`ResilienceConfig`). |
+| **Paystack HTTP** | Pooled client with connect/read timeouts so slow gateway responses cannot exhaust Tomcat threads. |
 | **Webhook verification** | HMAC signature check before any state change; funding/withdrawal handlers are idempotent by reference. |
 | **Withdrawal retries** | Async listener re-attempts failed Paystack transfers; auto-reversal after max attempts. |
 | **Structured errors** | `GlobalExceptionHandler` maps domain exceptions to consistent `ApiResponse` JSON. |

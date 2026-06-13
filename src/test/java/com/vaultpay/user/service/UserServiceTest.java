@@ -54,6 +54,9 @@ class UserServiceTest {
     @Mock
     private PinAttemptService pinAttemptService;
 
+    @Mock
+    private com.vaultpay.common.audit.AuditService auditService;
+
     @InjectMocks
     private UserServiceImpl userService;
 

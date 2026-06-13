@@ -7,7 +7,10 @@ import org.springframework.stereotype.Service;
 
 import java.util.Objects;
 
-import static com.vaultpay.common.config.CacheConfig.*;
+import static com.vaultpay.common.config.CacheConfig.WALLET_BALANCE;
+import static com.vaultpay.common.config.CacheConfig.WALLET_BY_ID;
+import static com.vaultpay.common.config.CacheConfig.WALLETS_BY_USER;
+import static com.vaultpay.common.config.CacheConfig.walletUserCacheKey;
 
 @Service
 @RequiredArgsConstructor
@@ -17,8 +20,9 @@ public class WalletCacheEvictionServiceImpl implements WalletCacheEvictionServic
 
     @Override
     public void evictWalletCaches(Long walletId, Long userId) {
-        Objects.requireNonNull(cacheManager.getCache(WALLET_BY_ID)).evict(walletId);
-        Objects.requireNonNull(cacheManager.getCache(WALLET_BALANCE)).evict(walletId);
+        String walletUserKey = walletUserCacheKey(userId, walletId);
+        Objects.requireNonNull(cacheManager.getCache(WALLET_BY_ID)).evict(walletUserKey);
+        Objects.requireNonNull(cacheManager.getCache(WALLET_BALANCE)).evict(walletUserKey);
         Objects.requireNonNull(cacheManager.getCache(WALLETS_BY_USER)).evict(userId);
     }
 }

@@ -1,5 +1,8 @@
 package com.vaultpay.user.service.impl;
 
+import com.vaultpay.common.audit.AuditAction;
+import com.vaultpay.common.audit.AuditEntityType;
+import com.vaultpay.common.audit.AuditService;
 import com.vaultpay.common.exception.BusinessException;
 import com.vaultpay.common.exception.DuplicateResourceException;
 import com.vaultpay.common.exception.ErrorCode;
@@ -17,6 +20,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.util.Map;
+
 @Service
 @RequiredArgsConstructor
 public class UserServiceImpl implements UserService {
@@ -24,6 +29,7 @@ public class UserServiceImpl implements UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final PinAttemptService pinAttemptService;
+    private final AuditService auditService;
 
     @Override
     public UserResponse getUserById(Long userId) {
@@ -61,6 +67,12 @@ public class UserServiceImpl implements UserService {
         }
 
         user = userRepository.save(user);
+        auditService.record(
+                AuditEntityType.USER,
+                userId,
+                AuditAction.PROFILE_UPDATED,
+                userId,
+                Map.of("phoneNumber", user.getPhoneNumber()));
         return UserMapper.toResponse(user);
     }
 
@@ -74,6 +86,8 @@ public class UserServiceImpl implements UserService {
                 .orElseThrow(() -> new ResourceNotFoundException("User", userId));
         user.setTransactionPin(passwordEncoder.encode(request.pin()));
         userRepository.save(user);
+        auditService.record(
+                AuditEntityType.USER, userId, AuditAction.TRANSACTION_PIN_SET, userId, Map.of());
     }
 
     @Override

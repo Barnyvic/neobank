@@ -2,6 +2,9 @@ package com.vaultpay.transaction.service.impl;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.vaultpay.common.audit.AuditAction;
+import com.vaultpay.common.audit.AuditEntityType;
+import com.vaultpay.common.audit.AuditService;
 import com.vaultpay.common.event.TransactionCompletedEvent;
 import com.vaultpay.common.event.WalletFundedEvent;
 import com.vaultpay.common.event.WithdrawalFailedEvent;
@@ -70,6 +73,7 @@ public class TransactionServiceImpl implements TransactionService {
     private final WalletCacheEvictionService walletCacheEvictionService;
     private final ApplicationEventPublisher eventPublisher;
     private final ObjectMapper objectMapper;
+    private final AuditService auditService;
 
     @Override
     @Transactional
@@ -151,6 +155,16 @@ public class TransactionServiceImpl implements TransactionService {
             walletCacheEvictionService.evictWalletCaches(destWallet.getId(), destWallet.getUser().getId());
 
             eventPublisher.publishEvent(new TransactionCompletedEvent(this, transaction.getId(), reference));
+            auditService.record(
+                    AuditEntityType.TRANSACTION,
+                    transaction.getId(),
+                    AuditAction.TRANSFER,
+                    userId,
+                    Map.of(
+                            "reference", reference,
+                            "amount", scaledAmount.toPlainString(),
+                            "sourceWallet", lockedSource.getWalletNumber(),
+                            "destWallet", destWallet.getWalletNumber()));
             log.info("Transfer completed: ref={}, amount={}, {} -> {}", reference, request.amount(),
                     lockedSource.getWalletNumber(), destWallet.getWalletNumber());
 
@@ -197,6 +211,15 @@ public class TransactionServiceImpl implements TransactionService {
 
         String authUrl = paymentResponse.getData() != null ? paymentResponse.getData().getAuthorizationUrl() : null;
 
+        auditService.record(
+                AuditEntityType.TRANSACTION,
+                transaction.getId(),
+                AuditAction.FUNDING_INITIATED,
+                userId,
+                Map.of(
+                        "reference", reference,
+                        "amount", request.amount().toPlainString(),
+                        "walletId", wallet.getId()));
         log.info("Funding initiated: ref={}, amount={}, wallet={}", reference, request.amount(), wallet.getWalletNumber());
         return TransactionResponse.from(transaction, authUrl);
     }
@@ -228,6 +251,15 @@ public class TransactionServiceImpl implements TransactionService {
 
         walletCacheEvictionService.evictWalletCaches(wallet.getId(), wallet.getUser().getId());
 
+        auditService.record(
+                AuditEntityType.TRANSACTION,
+                transaction.getId(),
+                AuditAction.FUNDING_COMPLETED,
+                wallet.getUser().getId(),
+                Map.of(
+                        "reference", reference,
+                        "paystackReference", paystackReference,
+                        "amount", transaction.getAmount().toPlainString()));
         eventPublisher.publishEvent(new WalletFundedEvent(this, wallet.getId(), transaction.getAmount(), reference));
         log.info("Funding completed: ref={}, amount={}, wallet={}", reference, transaction.getAmount(), wallet.getWalletNumber());
 
@@ -296,6 +328,17 @@ public class TransactionServiceImpl implements TransactionService {
 
             walletCacheEvictionService.evictWalletCaches(lockedWallet.getId(), userId);
 
+            auditService.record(
+                    AuditEntityType.TRANSACTION,
+                    transaction.getId(),
+                    AuditAction.WITHDRAWAL_INITIATED,
+                    userId,
+                    Map.of(
+                            "reference", reference,
+                            "amount", request.amount().toPlainString(),
+                            "bankCode", request.bankCode(),
+                            "accountNumber", maskedAccount));
+
             try {
                 TransferRecipientResponse recipientResponse = paystackService.createTransferRecipient(
                         request.bankCode(), request.accountNumber(),
@@ -346,6 +389,16 @@ public class TransactionServiceImpl implements TransactionService {
 
         transaction.setStatus(TransactionStatus.COMPLETED);
         transactionRepository.save(transaction);
+
+        Long userId = transaction.getSourceWallet() != null && transaction.getSourceWallet().getUser() != null
+                ? transaction.getSourceWallet().getUser().getId()
+                : null;
+        auditService.record(
+                AuditEntityType.TRANSACTION,
+                transaction.getId(),
+                AuditAction.WITHDRAWAL_COMPLETED,
+                userId,
+                Map.of("reference", reference, "amount", transaction.getAmount().toPlainString()));
 
         eventPublisher.publishEvent(new TransactionCompletedEvent(this, transaction.getId(), reference));
         log.info("Withdrawal completed via webhook: ref={}", reference);

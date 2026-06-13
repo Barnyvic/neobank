@@ -11,6 +11,10 @@ import com.vaultpay.auth.service.JwtService;
 import com.vaultpay.auth.service.LoginAttemptService;
 import com.vaultpay.auth.service.RefreshTokenStore;
 import com.vaultpay.auth.service.TokenBlacklistService;
+import com.vaultpay.common.audit.AuditAction;
+import com.vaultpay.common.audit.AuditEntityType;
+import com.vaultpay.common.audit.AuditRequestContext;
+import com.vaultpay.common.audit.AuditService;
 import com.vaultpay.common.exception.BusinessException;
 import com.vaultpay.common.exception.DuplicateResourceException;
 import com.vaultpay.common.exception.ErrorCode;
@@ -32,6 +36,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Map;
+
 @Service
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
@@ -45,6 +51,8 @@ public class AuthServiceImpl implements AuthService {
     private final TokenBlacklistService tokenBlacklistService;
     private final AccessTokenStore accessTokenStore;
     private final WalletService walletService;
+    private final AuditService auditService;
+    private final AuditRequestContext auditRequestContext;
 
     @Value("${app.jwt.access-token-expiration-ms:900000}")
     private long accessTokenExpirationMs;
@@ -75,6 +83,13 @@ public class AuthServiceImpl implements AuthService {
         user = userRepository.save(user);
 
         walletService.createWallet(user.getId(), new CreateWalletRequest("NGN"));
+
+        auditService.record(
+                AuditEntityType.USER,
+                user.getId(),
+                AuditAction.REGISTER,
+                user.getId(),
+                Map.of("email", email));
 
         String accessToken = jwtService.generateAccessToken(user.getId());
         String refreshToken = refreshTokenStore.createToken(user.getId());
@@ -107,9 +122,22 @@ public class AuthServiceImpl implements AuthService {
             String refreshToken = refreshTokenStore.createToken(userId);
             long expiresIn = accessTokenExpirationMs / 1000;
 
+            auditService.record(
+                    AuditEntityType.AUTH,
+                    userId,
+                    AuditAction.LOGIN_SUCCESS,
+                    userId,
+                    Map.of("email", email));
+
             return AuthMapper.toResponse(accessToken, refreshToken, expiresIn);
         } catch (BadCredentialsException e) {
             loginAttemptService.recordFailure(email);
+            auditService.record(
+                    AuditEntityType.AUTH,
+                    0L,
+                    AuditAction.LOGIN_FAILED,
+                    null,
+                    Map.of("email", email));
             throw e;
         }
     }
@@ -144,5 +172,8 @@ public class AuthServiceImpl implements AuthService {
             }
         }
         refreshTokenStore.revoke(refreshToken);
+
+        auditRequestContext.currentUserId().ifPresent(userId -> auditService.record(
+                AuditEntityType.AUTH, userId, AuditAction.LOGOUT, userId, Map.of()));
     }
 }

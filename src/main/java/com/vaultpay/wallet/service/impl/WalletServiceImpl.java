@@ -1,5 +1,8 @@
 package com.vaultpay.wallet.service.impl;
 
+import com.vaultpay.common.audit.AuditAction;
+import com.vaultpay.common.audit.AuditEntityType;
+import com.vaultpay.common.audit.AuditService;
 import com.vaultpay.common.exception.BusinessException;
 import com.vaultpay.common.exception.DuplicateResourceException;
 import com.vaultpay.common.exception.ErrorCode;
@@ -30,6 +33,7 @@ import static com.vaultpay.common.config.CacheConfig.*;
 import static com.vaultpay.common.util.ReferenceGenerator.generateWalletNumber;
 
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -41,6 +45,7 @@ public class WalletServiceImpl implements WalletService {
     private final WalletRepository walletRepository;
     private final UserRepository userRepository;
     private final LedgerAccountRepository ledgerAccountRepository;
+    private final AuditService auditService;
 
     @Override
     @Transactional
@@ -77,12 +82,18 @@ public class WalletServiceImpl implements WalletService {
         ledgerAccountRepository.save(ledgerAccount);
 
         log.debug("Created wallet {} for user {}", walletNumber, userId);
+        auditService.record(
+                AuditEntityType.WALLET,
+                wallet.getId(),
+                AuditAction.WALLET_CREATED,
+                userId,
+                Map.of("walletNumber", walletNumber, "currency", currency.name()));
         return WalletResponse.from(wallet);
     }
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(value = WALLET_BY_ID, key = "#walletId")
+    @Cacheable(value = WALLET_BY_ID, key = "T(com.vaultpay.common.config.CacheConfig).walletUserCacheKey(#userId, #walletId)")
     public WalletResponse getWalletById(Long walletId, Long userId) {
         Wallet wallet = walletRepository.findById(walletId)
                 .orElseThrow(() -> new ResourceNotFoundException("Wallet", walletId.toString()));
@@ -101,7 +112,7 @@ public class WalletServiceImpl implements WalletService {
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(value = WALLET_BALANCE, key = "#walletId")
+    @Cacheable(value = WALLET_BALANCE, key = "T(com.vaultpay.common.config.CacheConfig).walletUserCacheKey(#userId, #walletId)")
     public BalanceResponse getBalance(Long walletId, Long userId) {
         Wallet wallet = walletRepository.findById(walletId)
                 .orElseThrow(() -> new ResourceNotFoundException("Wallet", walletId.toString()));
@@ -114,8 +125,8 @@ public class WalletServiceImpl implements WalletService {
     @Override
     @Transactional
     @Caching(evict = {
-            @CacheEvict(value = WALLET_BY_ID, key = "#walletId"),
-            @CacheEvict(value = WALLET_BALANCE, key = "#walletId")
+            @CacheEvict(value = WALLET_BY_ID, key = "T(com.vaultpay.common.config.CacheConfig).walletUserCacheKey(#userId, #walletId)"),
+            @CacheEvict(value = WALLET_BALANCE, key = "T(com.vaultpay.common.config.CacheConfig).walletUserCacheKey(#userId, #walletId)")
     })
     public void freezeWallet(Long walletId, Long userId) {
         Wallet wallet = walletRepository.findById(walletId)
@@ -128,14 +139,16 @@ public class WalletServiceImpl implements WalletService {
 
         wallet.setStatus(WalletStatus.FROZEN);
         walletRepository.save(wallet);
+        auditService.record(
+                AuditEntityType.WALLET, walletId, AuditAction.WALLET_FROZEN, userId, Map.of());
         log.debug("Froze wallet {}", walletId);
     }
 
     @Override
     @Transactional
     @Caching(evict = {
-            @CacheEvict(value = WALLET_BY_ID, key = "#walletId"),
-            @CacheEvict(value = WALLET_BALANCE, key = "#walletId")
+            @CacheEvict(value = WALLET_BY_ID, key = "T(com.vaultpay.common.config.CacheConfig).walletUserCacheKey(#userId, #walletId)"),
+            @CacheEvict(value = WALLET_BALANCE, key = "T(com.vaultpay.common.config.CacheConfig).walletUserCacheKey(#userId, #walletId)")
     })
     public void unfreezeWallet(Long walletId, Long userId) {
         Wallet wallet = walletRepository.findById(walletId)
@@ -148,6 +161,8 @@ public class WalletServiceImpl implements WalletService {
 
         wallet.setStatus(WalletStatus.ACTIVE);
         walletRepository.save(wallet);
+        auditService.record(
+                AuditEntityType.WALLET, walletId, AuditAction.WALLET_UNFROZEN, userId, Map.of());
         log.debug("Unfroze wallet {}", walletId);
     }
 

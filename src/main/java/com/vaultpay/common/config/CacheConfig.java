@@ -23,6 +23,10 @@ public class CacheConfig {
     public static final String WALLET_BALANCE = "wallet:balance";
     public static final String TRANSACTION_BY_REF = "txn:ref";
 
+    public static String walletUserCacheKey(Long userId, Long walletId) {
+        return userId + ":" + walletId;
+    }
+
     @Bean
     public CacheManager cacheManager(RedisConnectionFactory connectionFactory) {
         GenericJackson2JsonRedisSerializer jsonSerializer = new GenericJackson2JsonRedisSerializer();

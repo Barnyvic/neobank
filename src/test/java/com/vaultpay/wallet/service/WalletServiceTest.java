@@ -45,6 +45,9 @@ class WalletServiceTest {
     @Mock
     private LedgerAccountRepository ledgerAccountRepository;
 
+    @Mock
+    private com.vaultpay.common.audit.AuditService auditService;
+
     @InjectMocks
     private WalletServiceImpl walletService;
 

@@ -13,7 +13,13 @@ import org.springframework.context.annotation.Configuration;
 public class PaystackConfig {
 
     private String secretKey;
-    private String baseUrl;
+    private String baseUrl = "https://api.paystack.co";
+
+    private int connectTimeoutMs = 5_000;
+    private int readTimeoutMs = 15_000;
+    private int connectionRequestTimeoutMs = 3_000;
+    private int maxConnections = 50;
+    private int maxConnectionsPerRoute = 20;
 
     @PostConstruct
     void validate() {

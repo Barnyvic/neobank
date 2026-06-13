@@ -74,6 +74,11 @@ app:
   paystack:
     secret-key: ${PAYSTACK_SECRET_KEY}
     base-url: https://api.paystack.co
+    connect-timeout-ms: 5000
+    read-timeout-ms: 15000
+    connection-request-timeout-ms: 3000
+    max-connections: 50
+    max-connections-per-route: 20
 
   rate-limit:
     enabled: true

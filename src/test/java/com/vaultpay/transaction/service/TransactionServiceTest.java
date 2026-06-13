@@ -87,6 +87,12 @@ class TransactionServiceTest {
     @Mock
     private ObjectMapper objectMapper;
 
+    @Mock
+    private com.vaultpay.fraud.service.FraudDetectionService fraudDetectionService;
+
+    @Mock
+    private com.vaultpay.common.audit.AuditService auditService;
+
     @InjectMocks
     private TransactionServiceImpl transactionService;
 

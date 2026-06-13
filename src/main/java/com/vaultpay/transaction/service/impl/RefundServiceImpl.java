@@ -1,5 +1,8 @@
 package com.vaultpay.transaction.service.impl;
 
+import com.vaultpay.common.audit.AuditAction;
+import com.vaultpay.common.audit.AuditEntityType;
+import com.vaultpay.common.audit.AuditService;
 import com.vaultpay.common.event.TransactionReversedEvent;
 import com.vaultpay.common.exception.BusinessException;
 import com.vaultpay.common.exception.ErrorCode;
@@ -26,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import static com.vaultpay.common.util.ReferenceGenerator.generate;
 
+import java.util.Map;
 import java.util.Set;
 
 @Slf4j
@@ -43,6 +47,7 @@ public class RefundServiceImpl implements RefundService {
     private final LedgerService ledgerService;
     private final WalletCacheEvictionService walletCacheEvictionService;
     private final ApplicationEventPublisher eventPublisher;
+    private final AuditService auditService;
 
     @Override
     @Transactional
@@ -94,6 +99,16 @@ public class RefundServiceImpl implements RefundService {
 
         Long userId = lockedWallet.getUser().getId();
         walletCacheEvictionService.evictWalletCaches(lockedWallet.getId(), userId);
+
+        auditService.record(
+                AuditEntityType.TRANSACTION,
+                original.getId(),
+                AuditAction.TRANSACTION_REVERSED,
+                userId,
+                Map.of(
+                        "originalReference", reference,
+                        "reversalReference", reversalRef,
+                        "amount", original.getAmount().toPlainString()));
 
         eventPublisher.publishEvent(
                 new TransactionReversedEvent(this, reference, reversalRef, lockedWallet.getId()));

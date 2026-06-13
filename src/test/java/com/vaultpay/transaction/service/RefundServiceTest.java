@@ -59,6 +59,9 @@ class RefundServiceTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private com.vaultpay.common.audit.AuditService auditService;
+
     @InjectMocks
     private RefundServiceImpl refundService;
 

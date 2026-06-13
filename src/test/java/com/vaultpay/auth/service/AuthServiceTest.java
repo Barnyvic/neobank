@@ -85,6 +85,12 @@ class AuthServiceTest {
     @Mock
     private WalletService walletService;
 
+    @Mock
+    private com.vaultpay.common.audit.AuditService auditService;
+
+    @Mock
+    private com.vaultpay.common.audit.AuditRequestContext auditRequestContext;
+
     @InjectMocks
     private AuthServiceImpl authService;
 

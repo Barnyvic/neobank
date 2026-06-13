@@ -1,5 +1,8 @@
 package com.vaultpay.fraud.service.impl;
 
+import com.vaultpay.common.audit.AuditAction;
+import com.vaultpay.common.audit.AuditEntityType;
+import com.vaultpay.common.audit.AuditService;
 import com.vaultpay.common.exception.BusinessException;
 import com.vaultpay.common.exception.ErrorCode;
 import com.vaultpay.common.exception.ResourceNotFoundException;
@@ -19,6 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -26,6 +30,7 @@ public class FraudAlertServiceImpl implements FraudAlertService {
 
     private final FraudAlertRepository fraudAlertRepository;
     private final UserRepository userRepository;
+    private final AuditService auditService;
 
     @Override
     @Transactional(readOnly = true)
@@ -59,6 +64,14 @@ public class FraudAlertServiceImpl implements FraudAlertService {
         alert.setResolvedBy(admin);
         alert.setResolutionNote(request.note());
 
-        return FraudAlertResponse.from(fraudAlertRepository.save(alert));
+        FraudAlert saved = fraudAlertRepository.save(alert);
+        auditService.record(
+                AuditEntityType.FRAUD_ALERT,
+                alertId,
+                AuditAction.FRAUD_ALERT_RESOLVED,
+                adminUserId,
+                Map.of("status", request.status().name(), "note", request.note() != null ? request.note() : ""));
+
+        return FraudAlertResponse.from(saved);
     }
 }
