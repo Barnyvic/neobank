@@ -7,8 +7,6 @@ import com.vaultpay.wallet.enums.WalletStatus;
 import jakarta.persistence.*;
 import lombok.*;
 
-import java.math.BigDecimal;
-
 @Entity
 @Table(name = "wallets")
 @Getter
@@ -33,10 +31,6 @@ public class Wallet extends Auditable {
     @Column(nullable = false)
     @Builder.Default
     private Currency currency = Currency.NGN;
-
-    @Column(nullable = false, precision = 19, scale = 4)
-    @Builder.Default
-    private BigDecimal balance = BigDecimal.ZERO;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

@@ -12,7 +12,7 @@ Traditional “wallet balance” fields updated in place are hard to audit and e
 
 - Each user wallet gets a **ledger account** (asset) when the wallet is created.
 - Transfers, deposits, and withdrawals post **balanced journal entries** (debits = credits).
-- The wallet’s displayed balance is kept in sync from the ledger account (with pessimistic locking on writes).
+- The wallet’s displayed balance is read from its **ledger account** (with pessimistic locking on writes).
 - A **Paystack liability** system account represents money held at the gateway until funding settles or withdrawals complete.
 
 That design supports reconciliation, reversals, and future extraction of the ledger into its own service without rewriting business rules.
@@ -99,7 +99,7 @@ That design supports reconciliation, reversals, and future extraction of the led
 | **auth** | Register, login, refresh, logout; JWT issuance; refresh token storage in Redis; login attempt limiting. |
 | **user** | Profile, transaction PIN setup/verification. |
 | **wallet** | Create/list wallets; link each wallet to a ledger account; balance reads (with Redis cache). |
-| **ledger** | Post journal entries, enforce debits = credits, update account balances under lock, sync `Wallet.balance`. |
+| **ledger** | Post journal entries, enforce debits = credits, update account balances under lock; sole source of truth for wallet balances. |
 | **transaction** | Transfer, fund, withdraw, history; split services (`TransferService`, `FundingService`, `WithdrawalService`, `TransactionQueryService`); idempotency; wallet locks; Redis-backed withdrawal retries. |
 | **paystack** | HTTP client to Paystack (resilient), webhook signature verification. |
 | **fraud** | Rule-based checks on transfers, withdrawals, and deposits; persisted alerts for admin review. |

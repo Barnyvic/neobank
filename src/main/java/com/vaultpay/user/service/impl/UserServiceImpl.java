@@ -9,6 +9,7 @@ import com.vaultpay.common.exception.DuplicateResourceException;
 import com.vaultpay.common.exception.ErrorCode;
 import com.vaultpay.common.exception.ResourceNotFoundException;
 import com.vaultpay.common.exception.UnauthorizedException;
+import com.vaultpay.ledger.service.LedgerBalanceService;
 import com.vaultpay.user.dto.request.CloseAccountRequest;
 import com.vaultpay.user.dto.request.SetTransactionPinRequest;
 import com.vaultpay.user.dto.request.UpdateProfileRequest;
@@ -41,6 +42,7 @@ public class UserServiceImpl implements UserService {
     private final PasswordEncoder passwordEncoder;
     private final PinAttemptService pinAttemptService;
     private final RefreshTokenStore refreshTokenStore;
+    private final LedgerBalanceService ledgerBalanceService;
     private final AuditService auditService;
 
     @Override
@@ -150,7 +152,8 @@ public class UserServiceImpl implements UserService {
 
         List<Wallet> wallets = walletRepository.findByUserId(userId);
         for (Wallet wallet : wallets) {
-            if (wallet.getBalance().compareTo(BigDecimal.ZERO) != 0) {
+            BigDecimal balance = ledgerBalanceService.getWalletBalance(wallet.getId());
+            if (balance.compareTo(BigDecimal.ZERO) != 0) {
                 throw new BusinessException(
                         "All wallet balances must be zero before closing your account",
                         HttpStatus.BAD_REQUEST,

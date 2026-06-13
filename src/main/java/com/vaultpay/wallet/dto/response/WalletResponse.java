@@ -13,12 +13,12 @@ public record WalletResponse(
         String status,
         LocalDateTime createdAt
 ) {
-    public static WalletResponse from(Wallet wallet) {
+    public static WalletResponse from(Wallet wallet, BigDecimal balance) {
         return new WalletResponse(
                 wallet.getId(),
                 wallet.getWalletNumber(),
                 wallet.getCurrency().name(),
-                wallet.getBalance(),
+                balance,
                 wallet.getStatus().name(),
                 wallet.getCreatedAt()
         );

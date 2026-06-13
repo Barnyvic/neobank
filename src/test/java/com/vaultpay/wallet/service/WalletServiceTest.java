@@ -25,6 +25,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,6 +45,9 @@ class WalletServiceTest {
 
     @Mock
     private LedgerAccountRepository ledgerAccountRepository;
+
+    @Mock
+    private com.vaultpay.ledger.service.LedgerBalanceService ledgerBalanceService;
 
     @Mock
     private com.vaultpay.common.audit.AuditService auditService;
@@ -108,10 +112,12 @@ class WalletServiceTest {
             User user = User.builder().id(USER_ID).build();
             Wallet wallet = buildWallet(1L, "1234567890", Currency.NGN, WalletStatus.ACTIVE, user);
             when(walletRepository.findById(1L)).thenReturn(Optional.of(wallet));
+            when(ledgerBalanceService.getWalletBalance(1L)).thenReturn(BigDecimal.valueOf(2500));
 
             WalletResponse response = walletService.getWalletById(1L, USER_ID);
 
             assertThat(response.id()).isEqualTo(1L);
+            assertThat(response.balance()).isEqualByComparingTo(BigDecimal.valueOf(2500));
         }
 
         @Test
@@ -146,10 +152,13 @@ class WalletServiceTest {
             Wallet wallet1 = buildWallet(1L, "1111111111", Currency.NGN, WalletStatus.ACTIVE, null);
             Wallet wallet2 = buildWallet(2L, "2222222222", Currency.USD, WalletStatus.ACTIVE, null);
             when(walletRepository.findByUserId(USER_ID)).thenReturn(List.of(wallet1, wallet2));
+            when(ledgerBalanceService.getWalletBalances(List.of(1L, 2L)))
+                    .thenReturn(Map.of(1L, BigDecimal.valueOf(100), 2L, BigDecimal.valueOf(200)));
 
             List<WalletResponse> result = walletService.getWalletsByUserId(USER_ID);
 
             assertThat(result).hasSize(2);
+            assertThat(result.get(0).balance()).isEqualByComparingTo(BigDecimal.valueOf(100));
         }
     }
 
@@ -240,7 +249,6 @@ class WalletServiceTest {
                 .walletNumber(number)
                 .currency(currency)
                 .status(status)
-                .balance(BigDecimal.ZERO)
                 .user(user)
                 .build();
     }

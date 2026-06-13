@@ -45,7 +45,7 @@ class TransactionQueryServiceTest {
     @DisplayName("should return transaction by reference when user is involved")
     void shouldReturnByReference() {
         User user = User.builder().id(USER_ID).build();
-        Wallet sourceWallet = buildWallet(1L, "1111111111", WalletStatus.ACTIVE, user, BigDecimal.ZERO);
+        Wallet sourceWallet = buildWallet(1L, "1111111111", WalletStatus.ACTIVE, user);
         Transaction txn = Transaction.builder()
                 .id(1L).reference("TRF-001").transactionType(TransactionType.TRANSFER)
                 .status(TransactionStatus.COMPLETED).amount(BigDecimal.valueOf(500))
@@ -71,7 +71,7 @@ class TransactionQueryServiceTest {
     @DisplayName("should enforce access via TransactionSupport")
     void shouldEnforceAccess() {
         User otherUser = User.builder().id(999L).build();
-        Wallet otherWallet = buildWallet(1L, "1111111111", WalletStatus.ACTIVE, otherUser, BigDecimal.ZERO);
+        Wallet otherWallet = buildWallet(1L, "1111111111", WalletStatus.ACTIVE, otherUser);
         Transaction txn = Transaction.builder()
                 .id(1L).reference("TRF-001").transactionType(TransactionType.TRANSFER)
                 .status(TransactionStatus.COMPLETED).amount(BigDecimal.valueOf(500))

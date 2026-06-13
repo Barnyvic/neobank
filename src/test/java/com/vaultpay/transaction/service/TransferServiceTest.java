@@ -74,10 +74,10 @@ class TransferServiceTest {
         void shouldCompleteTransfer() {
             TransferRequest request = new TransferRequest("9999999999", BigDecimal.valueOf(1000), "Test", "1234", "idem-1");
             User user = User.builder().id(USER_ID).build();
-            Wallet source = buildWallet(1L, "1111111111", WalletStatus.ACTIVE, user, BigDecimal.valueOf(5000));
-            Wallet dest = buildWallet(2L, "9999999999", WalletStatus.ACTIVE, User.builder().id(2L).build(), BigDecimal.ZERO);
-            LedgerAccount srcLedger = buildLedgerAccount(10L, source);
-            LedgerAccount destLedger = buildLedgerAccount(20L, dest);
+            Wallet source = buildWallet(1L, "1111111111", WalletStatus.ACTIVE, user);
+            Wallet dest = buildWallet(2L, "9999999999", WalletStatus.ACTIVE, User.builder().id(2L).build());
+            LedgerAccount srcLedger = buildLedgerAccount(10L, source, BigDecimal.valueOf(5000));
+            LedgerAccount destLedger = buildLedgerAccount(20L, dest, BigDecimal.ZERO);
 
             when(transactionSupport.findExistingByIdempotencyKey("idem-1")).thenReturn(Optional.empty());
             when(userService.verifyTransactionPin(USER_ID, "1234")).thenReturn(true);
@@ -137,8 +137,8 @@ class TransferServiceTest {
         void shouldReleaseLockOnException() {
             TransferRequest request = new TransferRequest("9999999999", BigDecimal.valueOf(1000), "Test", "1234", null);
             User user = User.builder().id(USER_ID).build();
-            Wallet source = buildWallet(1L, "1111111111", WalletStatus.ACTIVE, user, BigDecimal.valueOf(5000));
-            Wallet dest = buildWallet(2L, "9999999999", WalletStatus.ACTIVE, User.builder().id(2L).build(), BigDecimal.ZERO);
+            Wallet source = buildWallet(1L, "1111111111", WalletStatus.ACTIVE, user);
+            Wallet dest = buildWallet(2L, "9999999999", WalletStatus.ACTIVE, User.builder().id(2L).build());
 
             when(transactionSupport.findExistingByIdempotencyKey(any())).thenReturn(Optional.empty());
             when(userService.verifyTransactionPin(USER_ID, "1234")).thenReturn(true);
@@ -147,7 +147,7 @@ class TransferServiceTest {
             when(throttleService.checkAndMark(eq(USER_ID), any(), eq("9999999999"))).thenReturn(true);
             when(lockService.acquireLock(USER_ID, 1L)).thenReturn(true);
             when(walletRepository.findByIdWithLock(1L)).thenReturn(Optional.of(source));
-            when(ledgerAccountRepository.findByWalletId(1L)).thenReturn(Optional.of(buildLedgerAccount(10L, source)));
+            when(ledgerAccountRepository.findByWalletId(1L)).thenReturn(Optional.of(buildLedgerAccount(10L, source, BigDecimal.valueOf(5000))));
             when(ledgerAccountRepository.findByWalletId(2L))
                     .thenThrow(new RuntimeException("Simulated DB failure"));
 
@@ -162,8 +162,8 @@ class TransferServiceTest {
         void shouldRejectInsufficientFunds() {
             TransferRequest request = new TransferRequest("9999999999", BigDecimal.valueOf(10000), "Test", "1234", null);
             User user = User.builder().id(USER_ID).build();
-            Wallet source = buildWallet(1L, "1111111111", WalletStatus.ACTIVE, user, BigDecimal.valueOf(100));
-            Wallet dest = buildWallet(2L, "9999999999", WalletStatus.ACTIVE, User.builder().id(2L).build(), BigDecimal.ZERO);
+            Wallet source = buildWallet(1L, "1111111111", WalletStatus.ACTIVE, user);
+            Wallet dest = buildWallet(2L, "9999999999", WalletStatus.ACTIVE, User.builder().id(2L).build());
 
             when(transactionSupport.findExistingByIdempotencyKey(any())).thenReturn(Optional.empty());
             when(userService.verifyTransactionPin(USER_ID, "1234")).thenReturn(true);
@@ -172,8 +172,8 @@ class TransferServiceTest {
             when(throttleService.checkAndMark(eq(USER_ID), any(), eq("9999999999"))).thenReturn(true);
             when(lockService.acquireLock(USER_ID, 1L)).thenReturn(true);
             when(walletRepository.findByIdWithLock(1L)).thenReturn(Optional.of(source));
-            when(ledgerAccountRepository.findByWalletId(1L)).thenReturn(Optional.of(buildLedgerAccount(10L, source)));
-            when(ledgerAccountRepository.findByWalletId(2L)).thenReturn(Optional.of(buildLedgerAccount(20L, dest)));
+            when(ledgerAccountRepository.findByWalletId(1L)).thenReturn(Optional.of(buildLedgerAccount(10L, source, BigDecimal.valueOf(100))));
+            when(ledgerAccountRepository.findByWalletId(2L)).thenReturn(Optional.of(buildLedgerAccount(20L, dest, BigDecimal.ZERO)));
 
             assertThatThrownBy(() -> transferService.transfer(USER_ID, request))
                     .isInstanceOf(InsufficientFundsException.class);
@@ -185,8 +185,8 @@ class TransferServiceTest {
         void shouldRejectWhenLockUnavailable() {
             TransferRequest request = new TransferRequest("9999999999", BigDecimal.valueOf(1000), "Test", "1234", null);
             User user = User.builder().id(USER_ID).build();
-            Wallet source = buildWallet(1L, "1111111111", WalletStatus.ACTIVE, user, BigDecimal.valueOf(5000));
-            Wallet dest = buildWallet(2L, "9999999999", WalletStatus.ACTIVE, User.builder().id(2L).build(), BigDecimal.ZERO);
+            Wallet source = buildWallet(1L, "1111111111", WalletStatus.ACTIVE, user);
+            Wallet dest = buildWallet(2L, "9999999999", WalletStatus.ACTIVE, User.builder().id(2L).build());
 
             when(transactionSupport.findExistingByIdempotencyKey(any())).thenReturn(Optional.empty());
             when(userService.verifyTransactionPin(USER_ID, "1234")).thenReturn(true);

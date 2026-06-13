@@ -16,8 +16,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.vaultpay.wallet.entity.Wallet;
-
 import static com.vaultpay.common.util.MoneyUtil.scale;
 
 import java.math.BigDecimal;
@@ -47,8 +45,6 @@ public class LedgerServiceImpl implements LedgerService {
             BigDecimal adjustment = computeAdjustment(account.getAccountType(), entry.getEntryType(), entry.getAmount());
             account.setBalance(scale(account.getBalance().add(adjustment)));
             ledgerAccountRepository.save(account);
-
-            syncWalletBalance(account);
         }
 
         log.debug("Posted journal entry ref={}, entries={}", saved.getReference(), saved.getEntries().size());
@@ -210,13 +206,5 @@ public class LedgerServiceImpl implements LedgerService {
         } else {
             return entryType == EntryType.CREDIT ? amount : amount.negate();
         }
-    }
-
-    private void syncWalletBalance(LedgerAccount account) {
-        Wallet wallet = account.getWallet();
-        if (wallet == null) {
-            return;
-        }
-        wallet.setBalance(account.getBalance());
     }
 }

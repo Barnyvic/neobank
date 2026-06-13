@@ -10,6 +10,7 @@ import com.vaultpay.common.exception.ResourceNotFoundException;
 import com.vaultpay.ledger.entity.LedgerAccount;
 import com.vaultpay.ledger.enums.AccountType;
 import com.vaultpay.ledger.repository.LedgerAccountRepository;
+import com.vaultpay.ledger.service.LedgerBalanceService;
 import com.vaultpay.user.entity.User;
 import com.vaultpay.user.repository.UserRepository;
 import com.vaultpay.wallet.dto.request.CreateWalletRequest;
@@ -32,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 import static com.vaultpay.common.config.CacheConfig.*;
 import static com.vaultpay.common.util.ReferenceGenerator.generateWalletNumber;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -45,6 +47,7 @@ public class WalletServiceImpl implements WalletService {
     private final WalletRepository walletRepository;
     private final UserRepository userRepository;
     private final LedgerAccountRepository ledgerAccountRepository;
+    private final LedgerBalanceService ledgerBalanceService;
     private final AuditService auditService;
 
     @Override
@@ -88,7 +91,7 @@ public class WalletServiceImpl implements WalletService {
                 AuditAction.WALLET_CREATED,
                 userId,
                 Map.of("walletNumber", walletNumber, "currency", currency.name()));
-        return WalletResponse.from(wallet);
+        return WalletResponse.from(wallet, BigDecimal.ZERO);
     }
 
     @Override
@@ -98,15 +101,19 @@ public class WalletServiceImpl implements WalletService {
         Wallet wallet = walletRepository.findById(walletId)
                 .orElseThrow(() -> new ResourceNotFoundException("Wallet", walletId.toString()));
         assertOwnership(wallet, userId);
-        return WalletResponse.from(wallet);
+        BigDecimal balance = ledgerBalanceService.getWalletBalance(walletId);
+        return WalletResponse.from(wallet, balance);
     }
 
     @Override
     @Transactional(readOnly = true)
     @Cacheable(value = WALLETS_BY_USER, key = "#userId")
     public List<WalletResponse> getWalletsByUserId(Long userId) {
-        return walletRepository.findByUserId(userId).stream()
-                .map(WalletResponse::from)
+        List<Wallet> wallets = walletRepository.findByUserId(userId);
+        Map<Long, BigDecimal> balances = ledgerBalanceService.getWalletBalances(
+                wallets.stream().map(Wallet::getId).toList());
+        return wallets.stream()
+                .map(wallet -> WalletResponse.from(wallet, balances.get(wallet.getId())))
                 .toList();
     }
 

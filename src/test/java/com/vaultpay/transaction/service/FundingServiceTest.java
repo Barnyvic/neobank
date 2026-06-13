@@ -68,7 +68,7 @@ class FundingServiceTest {
         @DisplayName("should create pending funding transaction and return Paystack auth URL")
         void shouldInitiateFunding() {
             User user = User.builder().id(USER_ID).email("test@example.com").build();
-            Wallet wallet = buildWallet(1L, "1111111111", WalletStatus.ACTIVE, user, BigDecimal.ZERO);
+            Wallet wallet = buildWallet(1L, "1111111111", WalletStatus.ACTIVE, user);
             FundWalletRequest request = new FundWalletRequest(1L, BigDecimal.valueOf(5000), "idem-fund-1");
 
             InitializePaymentResponse.PaymentData paymentData = new InitializePaymentResponse.PaymentData();
@@ -103,8 +103,8 @@ class FundingServiceTest {
         @DisplayName("should complete funding and update wallet balance")
         void shouldCompleteFunding() {
             User user = User.builder().id(USER_ID).build();
-            Wallet wallet = buildWallet(1L, "1111111111", WalletStatus.ACTIVE, user, BigDecimal.valueOf(1000));
-            LedgerAccount userAccount = buildLedgerAccount(10L, wallet);
+            Wallet wallet = buildWallet(1L, "1111111111", WalletStatus.ACTIVE, user);
+            LedgerAccount userAccount = buildLedgerAccount(10L, wallet, BigDecimal.valueOf(1000));
             LedgerAccount paystackAccount = LedgerAccount.builder().id(20L)
                     .accountName("PAYSTACK_LIABILITY").accountType(AccountType.LIABILITY).build();
 

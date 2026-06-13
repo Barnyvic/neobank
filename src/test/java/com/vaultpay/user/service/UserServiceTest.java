@@ -69,6 +69,9 @@ class UserServiceTest {
     private com.vaultpay.auth.service.RefreshTokenStore refreshTokenStore;
 
     @Mock
+    private com.vaultpay.ledger.service.LedgerBalanceService ledgerBalanceService;
+
+    @Mock
     private com.vaultpay.common.audit.AuditService auditService;
 
     @InjectMocks
@@ -374,12 +377,12 @@ class UserServiceTest {
                     .user(user)
                     .walletNumber("1234567890")
                     .currency(Currency.NGN)
-                    .balance(BigDecimal.ZERO)
                     .status(WalletStatus.ACTIVE)
                     .build();
             when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
             when(passwordEncoder.matches("password", user.getPasswordHash())).thenReturn(true);
             when(walletRepository.findByUserId(USER_ID)).thenReturn(List.of(wallet));
+            when(ledgerBalanceService.getWalletBalance(10L)).thenReturn(BigDecimal.ZERO);
 
             userService.closeAccount(USER_ID, new CloseAccountRequest("password"));
 
@@ -404,12 +407,12 @@ class UserServiceTest {
                     .user(user)
                     .walletNumber("1234567890")
                     .currency(Currency.NGN)
-                    .balance(BigDecimal.valueOf(100))
                     .status(WalletStatus.ACTIVE)
                     .build();
             when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
             when(passwordEncoder.matches("password", user.getPasswordHash())).thenReturn(true);
             when(walletRepository.findByUserId(USER_ID)).thenReturn(List.of(wallet));
+            when(ledgerBalanceService.getWalletBalance(10L)).thenReturn(BigDecimal.valueOf(100));
 
             assertThatThrownBy(() -> userService.closeAccount(USER_ID, new CloseAccountRequest("password")))
                     .isInstanceOf(BusinessException.class)

@@ -14,18 +14,18 @@ final class TransactionTestFixtures {
     private TransactionTestFixtures() {
     }
 
-    static Wallet buildWallet(Long id, String number, WalletStatus status, User user, BigDecimal balance) {
+    static Wallet buildWallet(Long id, String number, WalletStatus status, User user) {
         return Wallet.builder()
                 .id(id).walletNumber(number).currency(Currency.NGN)
-                .status(status).user(user).balance(balance)
+                .status(status).user(user)
                 .build();
     }
 
-    static LedgerAccount buildLedgerAccount(Long id, Wallet wallet) {
+    static LedgerAccount buildLedgerAccount(Long id, Wallet wallet, BigDecimal balance) {
         return LedgerAccount.builder()
                 .id(id).accountName("WALLET:" + wallet.getWalletNumber())
                 .accountType(AccountType.ASSET).wallet(wallet)
-                .balance(wallet.getBalance())
+                .balance(balance)
                 .build();
     }
 }

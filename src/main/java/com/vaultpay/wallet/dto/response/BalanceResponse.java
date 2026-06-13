@@ -11,20 +11,20 @@ public record BalanceResponse(
         BigDecimal availableBalance,
         String currency
 ) {
-    public static BalanceResponse from(Wallet wallet) {
-        return new BalanceResponse(
-                wallet.getId(),
-                wallet.getWalletNumber(),
-                wallet.getBalance(),
-                wallet.getCurrency().name()
-        );
-    }
-
     public static BalanceResponse from(Wallet wallet, LedgerAccount ledgerAccount) {
         return new BalanceResponse(
                 wallet.getId(),
                 wallet.getWalletNumber(),
                 ledgerAccount.getBalance(),
+                wallet.getCurrency().name()
+        );
+    }
+
+    public static BalanceResponse from(Wallet wallet, BigDecimal balance) {
+        return new BalanceResponse(
+                wallet.getId(),
+                wallet.getWalletNumber(),
+                balance,
                 wallet.getCurrency().name()
         );
     }

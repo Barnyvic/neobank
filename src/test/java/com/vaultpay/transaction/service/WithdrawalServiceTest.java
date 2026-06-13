@@ -74,8 +74,8 @@ class WithdrawalServiceTest {
         @DisplayName("should debit wallet and call Paystack transfer, setting PROCESSING on success")
         void shouldWithdrawAndCallPaystack() {
             User user = User.builder().id(USER_ID).firstName("John").lastName("Doe").build();
-            Wallet wallet = buildWallet(1L, "1111111111", WalletStatus.ACTIVE, user, BigDecimal.valueOf(10000));
-            LedgerAccount userLedger = buildLedgerAccount(10L, wallet);
+            Wallet wallet = buildWallet(1L, "1111111111", WalletStatus.ACTIVE, user);
+            LedgerAccount userLedger = buildLedgerAccount(10L, wallet, BigDecimal.valueOf(10000));
             LedgerAccount systemLedger = LedgerAccount.builder().id(20L)
                     .accountName("PAYSTACK_LIABILITY").accountType(AccountType.LIABILITY).build();
             WithdrawRequest request = new WithdrawRequest(1L, BigDecimal.valueOf(5000), "058", "0123456789", "1234", "idem-w1");
@@ -119,8 +119,8 @@ class WithdrawalServiceTest {
         @DisplayName("should queue Redis retry when Paystack transfer fails")
         void shouldQueueRetryWhenPaystackFails() {
             User user = User.builder().id(USER_ID).firstName("John").lastName("Doe").build();
-            Wallet wallet = buildWallet(1L, "1111111111", WalletStatus.ACTIVE, user, BigDecimal.valueOf(10000));
-            LedgerAccount userLedger = buildLedgerAccount(10L, wallet);
+            Wallet wallet = buildWallet(1L, "1111111111", WalletStatus.ACTIVE, user);
+            LedgerAccount userLedger = buildLedgerAccount(10L, wallet, BigDecimal.valueOf(10000));
             LedgerAccount systemLedger = LedgerAccount.builder().id(20L)
                     .accountName("PAYSTACK_LIABILITY").accountType(AccountType.LIABILITY).build();
             WithdrawRequest request = new WithdrawRequest(1L, BigDecimal.valueOf(5000), "058", "0123456789", "1234", null);

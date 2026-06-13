@@ -77,7 +77,7 @@ class RefundServiceTest {
             User user = User.builder().id(USER_ID).build();
             Wallet wallet = Wallet.builder()
                     .id(1L).walletNumber("1111111111").currency(Currency.NGN)
-                    .status(WalletStatus.ACTIVE).user(user).balance(BigDecimal.valueOf(0))
+                    .status(WalletStatus.ACTIVE).user(user)
                     .build();
             Transaction original = Transaction.builder()
                     .id(100L).reference("WTH-ABC123").transactionType(TransactionType.WITHDRAWAL)
@@ -156,7 +156,7 @@ class RefundServiceTest {
             User user = User.builder().id(USER_ID).build();
             Wallet wallet = Wallet.builder()
                     .id(1L).walletNumber("1111111111").currency(Currency.NGN)
-                    .status(WalletStatus.ACTIVE).user(user).balance(BigDecimal.valueOf(1000))
+                    .status(WalletStatus.ACTIVE).user(user)
                     .build();
             Transaction original = Transaction.builder()
                     .id(200L).reference("WTH-XYZ").transactionType(TransactionType.WITHDRAWAL)
