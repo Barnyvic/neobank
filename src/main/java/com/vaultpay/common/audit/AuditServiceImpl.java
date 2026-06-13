@@ -23,7 +23,7 @@ public class AuditServiceImpl implements AuditService {
     private final ObjectMapper objectMapper;
 
     @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(propagation = Propagation.REQUIRED)
     public void record(
             String entityType,
             Long entityId,
@@ -45,7 +45,7 @@ public class AuditServiceImpl implements AuditService {
     }
 
     @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(propagation = Propagation.REQUIRED)
     public void record(String entityType, Long entityId, String action, Long performedBy, Map<String, ?> details) {
         record(entityType, entityId, action, performedBy, null, toJson(details));
     }

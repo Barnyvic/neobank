@@ -61,7 +61,6 @@ public class FundingServiceImpl implements FundingService {
 
         try {
             String authUrl = paystackOutboundService.initializeFunding(pending);
-            fundingTransactionWriter.recordFundingInitiated(userId, pending);
             log.info("Funding initiated: ref={}, amount={}, wallet={}",
                     pending.transaction().getReference(),
                     pending.transaction().getAmount(),
@@ -69,7 +68,7 @@ public class FundingServiceImpl implements FundingService {
             return TransactionResponse.from(pending.transaction(), authUrl);
         } catch (Exception e) {
             log.error("Paystack initialize failed for ref={}: {}", pending.transaction().getReference(), e.getMessage());
-            fundingTransactionWriter.markFundingFailed(pending.transaction().getReference());
+            fundingTransactionWriter.markFundingFailed(pending.transaction().getReference(), userId);
             throw new BusinessException(
                     "Unable to initialize payment with Paystack. Please try again.",
                     HttpStatus.BAD_GATEWAY,
@@ -132,6 +131,16 @@ public class FundingServiceImpl implements FundingService {
 
         transaction.setStatus(TransactionStatus.FAILED);
         transactionRepository.save(transaction);
+
+        Long userId = transaction.getDestWallet() != null && transaction.getDestWallet().getUser() != null
+                ? transaction.getDestWallet().getUser().getId()
+                : null;
+        auditService.record(
+                AuditEntityType.TRANSACTION,
+                transaction.getId(),
+                AuditAction.FUNDING_FAILED,
+                userId,
+                Map.of("reference", reference, "amount", transaction.getAmount().toPlainString()));
         log.info("Funding marked as failed: ref={}", reference);
     }
 }

@@ -72,29 +72,34 @@ public class FundingTransactionWriter {
                 .build();
         transaction = transactionRepository.save(transaction);
 
+        auditService.record(
+                AuditEntityType.TRANSACTION,
+                transaction.getId(),
+                AuditAction.FUNDING_INITIATED,
+                userId,
+                Map.of(
+                        "reference", reference,
+                        "amount", request.amount().toPlainString(),
+                        "walletId", wallet.getId()));
+
         BigDecimal amountInKobo = request.amount().multiply(BigDecimal.valueOf(100));
         return new PendingFunding(transaction, wallet.getUser().getEmail(), amountInKobo, wallet.getCurrency().name());
     }
 
     @Transactional
-    public void recordFundingInitiated(Long userId, PendingFunding pending) {
-        auditService.record(
-                AuditEntityType.TRANSACTION,
-                pending.transaction().getId(),
-                AuditAction.FUNDING_INITIATED,
-                userId,
-                Map.of(
-                        "reference", pending.transaction().getReference(),
-                        "amount", pending.transaction().getAmount().toPlainString(),
-                        "walletId", pending.transaction().getDestWallet().getId()));
-    }
-
-    @Transactional
-    public void markFundingFailed(String reference) {
+    public void markFundingFailed(String reference, Long userId) {
         transactionRepository.findByReference(reference).ifPresent(transaction -> {
             if (transaction.getStatus() == TransactionStatus.PENDING) {
                 transaction.setStatus(TransactionStatus.FAILED);
                 transactionRepository.save(transaction);
+                auditService.record(
+                        AuditEntityType.TRANSACTION,
+                        transaction.getId(),
+                        AuditAction.FUNDING_FAILED,
+                        userId,
+                        Map.of(
+                                "reference", reference,
+                                "amount", transaction.getAmount().toPlainString()));
             }
         });
     }

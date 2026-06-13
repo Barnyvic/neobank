@@ -152,6 +152,16 @@ public class WithdrawalTransactionWriter {
                 .orElseThrow(() -> new ResourceNotFoundException("Transaction", reference));
         transaction.setStatus(TransactionStatus.PROCESSING);
         transactionRepository.save(transaction);
+
+        Long userId = transaction.getSourceWallet() != null && transaction.getSourceWallet().getUser() != null
+                ? transaction.getSourceWallet().getUser().getId()
+                : null;
+        auditService.record(
+                AuditEntityType.TRANSACTION,
+                transaction.getId(),
+                AuditAction.WITHDRAWAL_PROCESSING,
+                userId,
+                Map.of("reference", reference, "amount", transaction.getAmount().toPlainString()));
     }
 
     @Transactional
@@ -160,6 +170,16 @@ public class WithdrawalTransactionWriter {
                 .orElseThrow(() -> new ResourceNotFoundException("Transaction", initiation.reference()));
         transaction.setStatus(TransactionStatus.EXTERNAL_FAILED);
         transactionRepository.save(transaction);
+
+        auditService.record(
+                AuditEntityType.TRANSACTION,
+                transaction.getId(),
+                AuditAction.WITHDRAWAL_EXTERNAL_FAILED,
+                initiation.userId(),
+                Map.of(
+                        "reference", initiation.reference(),
+                        "amount", initiation.amount().toPlainString(),
+                        "bankCode", initiation.bankCode()));
 
         withdrawalRetryQueue.schedule(
                 new WithdrawalRetryJob(

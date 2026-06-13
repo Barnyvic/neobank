@@ -88,8 +88,8 @@ class FundingServiceTest {
             assertThat(response.transactionType()).isEqualTo("DEPOSIT");
             assertThat(response.status()).isEqualTo("PENDING");
             assertThat(response.paystackAuthorizationUrl()).isEqualTo("https://paystack.com/pay/abc123");
-            verify(fundingTransactionWriter).recordFundingInitiated(USER_ID, pending);
             verify(paystackOutboundService).initializeFunding(pending);
+            verify(fundingTransactionWriter, never()).markFundingFailed(any(), any());
         }
     }
 
