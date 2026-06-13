@@ -100,7 +100,7 @@ That design supports reconciliation, reversals, and future extraction of the led
 | **user** | Profile, transaction PIN setup/verification. |
 | **wallet** | Create/list wallets; link each wallet to a ledger account; balance reads (with Redis cache). |
 | **ledger** | Post journal entries, enforce debits = credits, update account balances under lock, sync `Wallet.balance`. |
-| **transaction** | Transfer, fund, withdraw, history; idempotency; wallet locks; throttle; funding completion from webhooks. |
+| **transaction** | Transfer, fund, withdraw, history; split services (`TransferService`, `FundingService`, `WithdrawalService`, `TransactionQueryService`); idempotency; wallet locks; Redis-backed withdrawal retries. |
 | **paystack** | HTTP client to Paystack (resilient), webhook signature verification. |
 | **fraud** | Rule-based checks on transfers, withdrawals, and deposits; persisted alerts for admin review. |
 | **common** | `ApiResponse`, exceptions, audit, reference generation, cache config, shared events. |
@@ -228,7 +228,10 @@ src/main/java/com/vaultpay/
 ├── user/           # Profile, transaction PIN
 ├── wallet/         # Wallet lifecycle, balance cache
 ├── ledger/         # Double-entry accounting core
-├── transaction/    # Transfers, deposits, withdrawals, refunds, listeners
+├── transaction/    # Transfers, deposits, withdrawals, refunds, retry queue
+│   ├── service/    # TransferService, FundingService, WithdrawalService, TransactionQueryService (+ facade)
+│   ├── support/    # Shared validation, idempotency, metadata helpers
+│   └── retry/      # Redis-backed withdrawal retry queue
 ├── paystack/       # Gateway client + webhook entrypoint
 ├── fraud/          # Rule engine, alerts, admin review API
 └── common/         # Config, exceptions, events, utilities, audit
