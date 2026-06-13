@@ -7,15 +7,15 @@ import com.vaultpay.ledger.entity.LedgerAccount;
 import com.vaultpay.ledger.enums.AccountType;
 import com.vaultpay.ledger.repository.LedgerAccountRepository;
 import com.vaultpay.ledger.service.LedgerService;
-import com.vaultpay.paystack.dto.InitializePaymentResponse;
-import com.vaultpay.paystack.service.PaystackService;
 import com.vaultpay.transaction.dto.request.FundWalletRequest;
 import com.vaultpay.transaction.dto.response.TransactionResponse;
 import com.vaultpay.transaction.entity.Transaction;
 import com.vaultpay.transaction.enums.TransactionStatus;
 import com.vaultpay.transaction.enums.TransactionType;
+import com.vaultpay.transaction.paystack.PaystackOutboundService;
 import com.vaultpay.transaction.repository.TransactionRepository;
 import com.vaultpay.transaction.service.impl.FundingServiceImpl;
+import com.vaultpay.transaction.service.impl.FundingTransactionWriter;
 import com.vaultpay.transaction.support.TransactionSupport;
 import com.vaultpay.user.entity.User;
 import com.vaultpay.wallet.entity.Wallet;
@@ -50,7 +50,8 @@ class FundingServiceTest {
     @Mock private WalletRepository walletRepository;
     @Mock private LedgerAccountRepository ledgerAccountRepository;
     @Mock private LedgerService ledgerService;
-    @Mock private PaystackService paystackService;
+    @Mock private PaystackOutboundService paystackOutboundService;
+    @Mock private FundingTransactionWriter fundingTransactionWriter;
     @Mock private FraudDetectionService fraudDetectionService;
     @Mock private WalletCacheEvictionService walletCacheEvictionService;
     @Mock private ApplicationEventPublisher eventPublisher;
@@ -70,28 +71,25 @@ class FundingServiceTest {
             User user = User.builder().id(USER_ID).email("test@example.com").build();
             Wallet wallet = buildWallet(1L, "1111111111", WalletStatus.ACTIVE, user);
             FundWalletRequest request = new FundWalletRequest(1L, BigDecimal.valueOf(5000), "idem-fund-1");
+            Transaction transaction = Transaction.builder()
+                    .id(200L).reference("FND-123").transactionType(TransactionType.DEPOSIT)
+                    .status(TransactionStatus.PENDING).amount(BigDecimal.valueOf(5000))
+                    .currency("NGN").destWallet(wallet).build();
+            FundingTransactionWriter.PendingFunding pending = new FundingTransactionWriter.PendingFunding(
+                    transaction, "test@example.com", BigDecimal.valueOf(500000), "NGN");
 
-            InitializePaymentResponse.PaymentData paymentData = new InitializePaymentResponse.PaymentData();
-            paymentData.setAuthorizationUrl("https://paystack.com/pay/abc123");
-            InitializePaymentResponse paystackResponse = new InitializePaymentResponse();
-            paystackResponse.setStatus(true);
-            paystackResponse.setData(paymentData);
-
-            when(transactionSupport.findExistingByIdempotencyKey("idem-fund-1")).thenReturn(Optional.empty());
-            when(walletRepository.findById(1L)).thenReturn(Optional.of(wallet));
-            when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> {
-                Transaction txn = inv.getArgument(0);
-                txn.setId(200L);
-                return txn;
-            });
-            when(paystackService.initializePayment(eq("test@example.com"), any(), anyString(), eq("NGN")))
-                    .thenReturn(paystackResponse);
+            when(fundingTransactionWriter.findExistingResponse("idem-fund-1")).thenReturn(Optional.empty());
+            when(fundingTransactionWriter.createPendingFunding(USER_ID, request)).thenReturn(pending);
+            when(paystackOutboundService.initializeFunding(pending))
+                    .thenReturn("https://paystack.com/pay/abc123");
 
             TransactionResponse response = fundingService.initiateFunding(USER_ID, request);
 
             assertThat(response.transactionType()).isEqualTo("DEPOSIT");
             assertThat(response.status()).isEqualTo("PENDING");
             assertThat(response.paystackAuthorizationUrl()).isEqualTo("https://paystack.com/pay/abc123");
+            verify(fundingTransactionWriter).recordFundingInitiated(USER_ID, pending);
+            verify(paystackOutboundService).initializeFunding(pending);
         }
     }
 

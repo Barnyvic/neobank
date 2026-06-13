@@ -1,17 +1,11 @@
 package com.vaultpay.transaction.retry;
 
-import com.vaultpay.common.exception.ResourceNotFoundException;
-import com.vaultpay.paystack.dto.TransferRecipientResponse;
-import com.vaultpay.paystack.service.PaystackService;
-import com.vaultpay.transaction.entity.Transaction;
-import com.vaultpay.transaction.enums.TransactionStatus;
-import com.vaultpay.transaction.repository.TransactionRepository;
-import com.vaultpay.transaction.service.RefundService;
+import com.vaultpay.transaction.paystack.PaystackOutboundService;
+import com.vaultpay.transaction.service.impl.WithdrawalTransactionWriter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 
 @Slf4j
@@ -19,9 +13,8 @@ import java.time.Instant;
 @RequiredArgsConstructor
 public class WithdrawalRetryProcessor {
 
-    private final PaystackService paystackService;
-    private final TransactionRepository transactionRepository;
-    private final RefundService refundService;
+    private final PaystackOutboundService paystackOutboundService;
+    private final WithdrawalTransactionWriter withdrawalTransactionWriter;
     private final WithdrawalRetryQueue withdrawalRetryQueue;
     private final WithdrawalRetryProperties properties;
 
@@ -34,25 +27,19 @@ public class WithdrawalRetryProcessor {
 
         if (currentAttempt > properties.getMaxRetries()) {
             log.warn("Max retries exhausted for ref={}, initiating auto-refund", reference);
-            markFailed(reference);
-            refundService.reverseTransaction(reference);
+            withdrawalTransactionWriter.markFailedAndRefund(reference);
             return;
         }
 
         try {
-            TransferRecipientResponse recipientResponse = paystackService.createTransferRecipient(
-                    job.bankCode(), job.accountNumber(), "VaultPay User");
-
-            BigDecimal amountInKobo = job.amount().multiply(BigDecimal.valueOf(100));
-            paystackService.initiateTransfer(
-                    recipientResponse.getData().getRecipientCode(),
-                    amountInKobo, reference, "Withdrawal retry #" + currentAttempt, job.currency());
-
-            Transaction transaction = transactionRepository.findByReference(reference)
-                    .orElseThrow(() -> new ResourceNotFoundException("Transaction", reference));
-            transaction.setStatus(TransactionStatus.PROCESSING);
-            transactionRepository.save(transaction);
-
+            paystackOutboundService.initiateWithdrawalRetry(
+                    job.bankCode(),
+                    job.accountNumber(),
+                    job.amount(),
+                    reference,
+                    job.currency(),
+                    currentAttempt);
+            withdrawalTransactionWriter.markProcessing(reference);
             log.info("Withdrawal retry succeeded: ref={}, attempt={}", reference, currentAttempt);
         } catch (Exception e) {
             log.error("Withdrawal retry failed: ref={}, attempt={}, error={}",
@@ -60,8 +47,7 @@ public class WithdrawalRetryProcessor {
 
             if (currentAttempt >= properties.getMaxRetries()) {
                 log.warn("Final retry exhausted for ref={}, initiating auto-refund", reference);
-                markFailed(reference);
-                refundService.reverseTransaction(reference);
+                withdrawalTransactionWriter.markFailedAndRefund(reference);
             } else {
                 scheduleRetry(job);
             }
@@ -73,12 +59,5 @@ public class WithdrawalRetryProcessor {
         Instant executeAt = Instant.now().plusMillis(delay);
         withdrawalRetryQueue.schedule(job.nextAttempt(), executeAt);
         log.debug("Queued withdrawal retry {} for ref={} at {}", job.attemptNumber() + 1, job.reference(), executeAt);
-    }
-
-    private void markFailed(String reference) {
-        transactionRepository.findByReference(reference).ifPresent(txn -> {
-            txn.setStatus(TransactionStatus.FAILED);
-            transactionRepository.save(txn);
-        });
     }
 }

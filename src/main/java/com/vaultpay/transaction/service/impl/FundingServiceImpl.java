@@ -5,20 +5,17 @@ import com.vaultpay.common.audit.AuditEntityType;
 import com.vaultpay.common.audit.AuditService;
 import com.vaultpay.common.event.WalletFundedEvent;
 import com.vaultpay.common.exception.BusinessException;
+import com.vaultpay.common.exception.ErrorCode;
 import com.vaultpay.common.exception.ResourceNotFoundException;
-import com.vaultpay.fraud.dto.FraudCheckContext;
-import com.vaultpay.fraud.service.FraudDetectionService;
 import com.vaultpay.ledger.entity.JournalEntry;
 import com.vaultpay.ledger.entity.LedgerAccount;
 import com.vaultpay.ledger.repository.LedgerAccountRepository;
 import com.vaultpay.ledger.service.LedgerService;
-import com.vaultpay.paystack.dto.InitializePaymentResponse;
-import com.vaultpay.paystack.service.PaystackService;
 import com.vaultpay.transaction.dto.request.FundWalletRequest;
 import com.vaultpay.transaction.dto.response.TransactionResponse;
 import com.vaultpay.transaction.entity.Transaction;
 import com.vaultpay.transaction.enums.TransactionStatus;
-import com.vaultpay.transaction.enums.TransactionType;
+import com.vaultpay.transaction.paystack.PaystackOutboundService;
 import com.vaultpay.transaction.repository.TransactionRepository;
 import com.vaultpay.transaction.service.FundingService;
 import com.vaultpay.transaction.support.TransactionConstants;
@@ -33,11 +30,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.util.Map;
 import java.util.Optional;
-
-import static com.vaultpay.common.util.ReferenceGenerator.generate;
 
 @Slf4j
 @Service
@@ -48,61 +42,39 @@ public class FundingServiceImpl implements FundingService {
     private final WalletRepository walletRepository;
     private final LedgerAccountRepository ledgerAccountRepository;
     private final LedgerService ledgerService;
-    private final PaystackService paystackService;
-    private final FraudDetectionService fraudDetectionService;
+    private final PaystackOutboundService paystackOutboundService;
+    private final FundingTransactionWriter fundingTransactionWriter;
     private final WalletCacheEvictionService walletCacheEvictionService;
     private final ApplicationEventPublisher eventPublisher;
     private final AuditService auditService;
     private final TransactionSupport transactionSupport;
 
     @Override
-    @Transactional
     public TransactionResponse initiateFunding(Long userId, FundWalletRequest request) {
-        Optional<Transaction> existing = transactionSupport.findExistingByIdempotencyKey(request.idempotencyKey());
+        Optional<TransactionResponse> existing = fundingTransactionWriter.findExistingResponse(request.idempotencyKey());
         if (existing.isPresent()) {
-            return TransactionResponse.from(existing.get());
+            return existing.get();
         }
 
-        Wallet wallet = walletRepository.findById(request.walletId())
-                .orElseThrow(() -> new ResourceNotFoundException("Wallet", request.walletId().toString()));
-        transactionSupport.validateWalletActive(wallet, "Funding target");
-        transactionSupport.validateWalletOwnership(wallet, userId);
+        FundingTransactionWriter.PendingFunding pending =
+                fundingTransactionWriter.createPendingFunding(userId, request);
 
-        fraudDetectionService.evaluateOrThrow(FraudCheckContext.forDeposit(
-                userId, wallet.getId(), request.amount(), wallet.getCurrency().name()));
-
-        String reference = generate("FND");
-
-        Transaction transaction = Transaction.builder()
-                .reference(reference)
-                .transactionType(TransactionType.DEPOSIT)
-                .status(TransactionStatus.PENDING)
-                .amount(request.amount())
-                .currency(wallet.getCurrency().name())
-                .description("Wallet funding via Paystack")
-                .destWallet(wallet)
-                .idempotencyKey(request.idempotencyKey())
-                .build();
-        transaction = transactionRepository.save(transaction);
-
-        String email = wallet.getUser().getEmail();
-        BigDecimal amountInKobo = request.amount().multiply(BigDecimal.valueOf(100));
-        InitializePaymentResponse paymentResponse = paystackService.initializePayment(
-                email, amountInKobo, reference, wallet.getCurrency().name());
-
-        String authUrl = paymentResponse.getData() != null ? paymentResponse.getData().getAuthorizationUrl() : null;
-
-        auditService.record(
-                AuditEntityType.TRANSACTION,
-                transaction.getId(),
-                AuditAction.FUNDING_INITIATED,
-                userId,
-                Map.of(
-                        "reference", reference,
-                        "amount", request.amount().toPlainString(),
-                        "walletId", wallet.getId()));
-        log.info("Funding initiated: ref={}, amount={}, wallet={}", reference, request.amount(), wallet.getWalletNumber());
-        return TransactionResponse.from(transaction, authUrl);
+        try {
+            String authUrl = paystackOutboundService.initializeFunding(pending);
+            fundingTransactionWriter.recordFundingInitiated(userId, pending);
+            log.info("Funding initiated: ref={}, amount={}, wallet={}",
+                    pending.transaction().getReference(),
+                    pending.transaction().getAmount(),
+                    pending.transaction().getDestWallet().getWalletNumber());
+            return TransactionResponse.from(pending.transaction(), authUrl);
+        } catch (Exception e) {
+            log.error("Paystack initialize failed for ref={}: {}", pending.transaction().getReference(), e.getMessage());
+            fundingTransactionWriter.markFundingFailed(pending.transaction().getReference());
+            throw new BusinessException(
+                    "Unable to initialize payment with Paystack. Please try again.",
+                    HttpStatus.BAD_GATEWAY,
+                    ErrorCode.EXTERNAL_SERVICE_FAILURE);
+        }
     }
 
     @Override
