@@ -126,6 +126,47 @@ class LedgerServiceTest {
     }
 
     @Nested
+    @DisplayName("suspense account entries")
+    class SuspenseAccountEntries {
+
+        @Test
+        @DisplayName("should park withdrawal funds in suspense")
+        void shouldCreateWithdrawalHoldEntry() {
+            LedgerAccount user = buildAccount(1L, AccountType.ASSET);
+            LedgerAccount suspense = buildAccount(2L, AccountType.LIABILITY);
+            suspense.setAccountName("WITHDRAWAL_SUSPENSE");
+
+            when(journalEntryRepository.save(any(JournalEntry.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(ledgerAccountRepository.findByIdWithLock(1L)).thenReturn(Optional.of(user));
+            when(ledgerAccountRepository.findByIdWithLock(2L)).thenReturn(Optional.of(suspense));
+            when(ledgerAccountRepository.save(any(LedgerAccount.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            JournalEntry result = ledgerService.createWithdrawalHoldEntry(
+                    user, suspense, BigDecimal.valueOf(500), "WTH-001", "Hold");
+
+            assertThat(result.getEntries()).hasSize(2);
+            assertThat(result.getReference()).isEqualTo("WTH-001");
+        }
+
+        @Test
+        @DisplayName("should release funding from suspense to user wallet")
+        void shouldCreateFundingReleaseEntry() {
+            LedgerAccount suspense = buildAccount(1L, AccountType.LIABILITY);
+            LedgerAccount user = buildAccount(2L, AccountType.ASSET);
+
+            when(journalEntryRepository.save(any(JournalEntry.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(ledgerAccountRepository.findByIdWithLock(1L)).thenReturn(Optional.of(suspense));
+            when(ledgerAccountRepository.findByIdWithLock(2L)).thenReturn(Optional.of(user));
+            when(ledgerAccountRepository.save(any(LedgerAccount.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            JournalEntry result = ledgerService.createFundingReleaseEntry(
+                    suspense, user, BigDecimal.valueOf(1000), "FND-001-REL", "Release");
+
+            assertThat(result.getEntries()).hasSize(2);
+        }
+    }
+
+    @Nested
     @DisplayName("getOrCreateSystemAccount")
     class GetOrCreateSystemAccount {
 

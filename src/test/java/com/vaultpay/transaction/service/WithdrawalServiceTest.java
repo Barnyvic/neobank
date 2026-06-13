@@ -120,6 +120,7 @@ class WithdrawalServiceTest {
             TransactionResponse response = withdrawalService.completeWithdrawal("WTH-DONE");
 
             assertThat(response.status()).isEqualTo("COMPLETED");
+            verify(withdrawalTransactionWriter).settleWithdrawal("WTH-DONE");
             verify(eventPublisher).publishEvent(any());
         }
 
@@ -136,6 +137,7 @@ class WithdrawalServiceTest {
             TransactionResponse response = withdrawalService.completeWithdrawal("WTH-FAIL");
 
             assertThat(response.status()).isEqualTo("FAILED");
+            verify(withdrawalTransactionWriter, never()).settleWithdrawal(any());
             verify(transactionRepository, never()).save(any());
             verify(eventPublisher, never()).publishEvent(any());
         }

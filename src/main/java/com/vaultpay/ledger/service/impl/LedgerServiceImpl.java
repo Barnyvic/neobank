@@ -79,8 +79,8 @@ public class LedgerServiceImpl implements LedgerService {
 
     @Override
     @Transactional
-    public JournalEntry createFundingEntry(
-            LedgerAccount userAccount, LedgerAccount paystackLiabilityAccount,
+    public JournalEntry createFundingReceiveEntry(
+            LedgerAccount paystackLiabilityAccount, LedgerAccount fundingSuspenseAccount,
             BigDecimal amount, String reference, String description) {
 
         JournalEntry journal = JournalEntry.builder()
@@ -88,9 +88,34 @@ public class LedgerServiceImpl implements LedgerService {
                 .description(description)
                 .build();
 
-        
         journal.addEntry(LedgerEntry.builder()
                 .ledgerAccount(paystackLiabilityAccount)
+                .entryType(EntryType.DEBIT)
+                .amount(amount)
+                .build());
+
+        journal.addEntry(LedgerEntry.builder()
+                .ledgerAccount(fundingSuspenseAccount)
+                .entryType(EntryType.CREDIT)
+                .amount(amount)
+                .build());
+
+        return postJournalEntry(journal);
+    }
+
+    @Override
+    @Transactional
+    public JournalEntry createFundingReleaseEntry(
+            LedgerAccount fundingSuspenseAccount, LedgerAccount userAccount,
+            BigDecimal amount, String reference, String description) {
+
+        JournalEntry journal = JournalEntry.builder()
+                .reference(reference)
+                .description(description)
+                .build();
+
+        journal.addEntry(LedgerEntry.builder()
+                .ledgerAccount(fundingSuspenseAccount)
                 .entryType(EntryType.DEBIT)
                 .amount(amount)
                 .build());
@@ -106,8 +131,8 @@ public class LedgerServiceImpl implements LedgerService {
 
     @Override
     @Transactional
-    public JournalEntry createWithdrawalEntry(
-            LedgerAccount userAccount, LedgerAccount paystackLiabilityAccount,
+    public JournalEntry createWithdrawalHoldEntry(
+            LedgerAccount userAccount, LedgerAccount withdrawalSuspenseAccount,
             BigDecimal amount, String reference, String description) {
 
         JournalEntry journal = JournalEntry.builder()
@@ -117,6 +142,32 @@ public class LedgerServiceImpl implements LedgerService {
 
         journal.addEntry(LedgerEntry.builder()
                 .ledgerAccount(userAccount)
+                .entryType(EntryType.DEBIT)
+                .amount(amount)
+                .build());
+
+        journal.addEntry(LedgerEntry.builder()
+                .ledgerAccount(withdrawalSuspenseAccount)
+                .entryType(EntryType.CREDIT)
+                .amount(amount)
+                .build());
+
+        return postJournalEntry(journal);
+    }
+
+    @Override
+    @Transactional
+    public JournalEntry createWithdrawalSettlementEntry(
+            LedgerAccount withdrawalSuspenseAccount, LedgerAccount paystackLiabilityAccount,
+            BigDecimal amount, String reference, String description) {
+
+        JournalEntry journal = JournalEntry.builder()
+                .reference(reference)
+                .description(description)
+                .build();
+
+        journal.addEntry(LedgerEntry.builder()
+                .ledgerAccount(withdrawalSuspenseAccount)
                 .entryType(EntryType.DEBIT)
                 .amount(amount)
                 .build());
@@ -132,8 +183,8 @@ public class LedgerServiceImpl implements LedgerService {
 
     @Override
     @Transactional
-    public JournalEntry createReversalEntry(
-            LedgerAccount userAccount, LedgerAccount systemAccount,
+    public JournalEntry createWithdrawalReleaseEntry(
+            LedgerAccount withdrawalSuspenseAccount, LedgerAccount userAccount,
             BigDecimal amount, String reference, String description) {
 
         JournalEntry journal = JournalEntry.builder()
@@ -142,7 +193,7 @@ public class LedgerServiceImpl implements LedgerService {
                 .build();
 
         journal.addEntry(LedgerEntry.builder()
-                .ledgerAccount(systemAccount)
+                .ledgerAccount(withdrawalSuspenseAccount)
                 .entryType(EntryType.DEBIT)
                 .amount(amount)
                 .build());

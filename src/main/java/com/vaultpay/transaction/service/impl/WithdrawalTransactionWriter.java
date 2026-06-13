@@ -97,12 +97,13 @@ public class WithdrawalTransactionWriter {
         }
 
         LedgerAccount paystackAccount = ledgerService.getOrCreateSystemAccount(TransactionConstants.PAYSTACK_SYSTEM_ACCOUNT);
+        LedgerAccount withdrawalSuspense = ledgerService.getOrCreateSystemAccount(TransactionConstants.WITHDRAWAL_SUSPENSE_ACCOUNT);
         String reference = generate("WTH");
         String maskedAccount = maskAccountNumber(request.accountNumber());
         String description = "Withdrawal to bank " + request.bankCode() + " - " + maskedAccount;
 
-        JournalEntry journal = ledgerService.createWithdrawalEntry(
-                userAccount, paystackAccount, request.amount(), reference, description);
+        JournalEntry journal = ledgerService.createWithdrawalHoldEntry(
+                userAccount, withdrawalSuspense, request.amount(), reference, description);
 
         Transaction transaction = Transaction.builder()
                 .reference(reference)
@@ -200,6 +201,25 @@ public class WithdrawalTransactionWriter {
             transactionRepository.save(transaction);
         });
         refundService.reverseTransaction(reference);
+    }
+
+    @Transactional
+    public void settleWithdrawal(String reference) {
+        Transaction transaction = transactionRepository.findByReference(reference)
+                .orElseThrow(() -> new ResourceNotFoundException("Transaction", reference));
+
+        LedgerAccount withdrawalSuspense = ledgerService.getOrCreateSystemAccount(
+                TransactionConstants.WITHDRAWAL_SUSPENSE_ACCOUNT);
+        LedgerAccount paystackAccount = ledgerService.getOrCreateSystemAccount(
+                TransactionConstants.PAYSTACK_SYSTEM_ACCOUNT);
+
+        String settlementRef = reference + "-STL";
+        ledgerService.createWithdrawalSettlementEntry(
+                withdrawalSuspense,
+                paystackAccount,
+                transaction.getAmount(),
+                settlementRef,
+                "Withdrawal settled via Paystack: " + reference);
     }
 
     @Transactional(readOnly = true)

@@ -86,14 +86,14 @@ class RefundServiceTest {
 
             LedgerAccount userLedger = LedgerAccount.builder()
                     .id(10L).accountName("WALLET:1111111111").accountType(AccountType.ASSET).wallet(wallet).build();
-            LedgerAccount systemLedger = LedgerAccount.builder()
-                    .id(20L).accountName("PAYSTACK_LIABILITY").accountType(AccountType.LIABILITY).build();
+            LedgerAccount withdrawalSuspense = LedgerAccount.builder()
+                    .id(21L).accountName("WITHDRAWAL_SUSPENSE").accountType(AccountType.LIABILITY).build();
 
             when(transactionRepository.findByReference("WTH-ABC123")).thenReturn(Optional.of(original));
             when(walletRepository.findByIdWithLock(1L)).thenReturn(Optional.of(wallet));
             when(ledgerAccountRepository.findByWalletId(1L)).thenReturn(Optional.of(userLedger));
-            when(ledgerService.getOrCreateSystemAccount("PAYSTACK_LIABILITY")).thenReturn(systemLedger);
-            when(ledgerService.createReversalEntry(any(), any(), any(), anyString(), anyString()))
+            when(ledgerService.getOrCreateSystemAccount("WITHDRAWAL_SUSPENSE")).thenReturn(withdrawalSuspense);
+            when(ledgerService.createWithdrawalReleaseEntry(any(), any(), any(), anyString(), anyString()))
                     .thenReturn(JournalEntry.builder().reference("REV-123").description("Reversal").build());
             when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -102,7 +102,8 @@ class RefundServiceTest {
             assertThat(response.transactionType()).isEqualTo("REVERSAL");
             assertThat(response.status()).isEqualTo("COMPLETED");
             assertThat(original.getStatus()).isEqualTo(TransactionStatus.REVERSED);
-            verify(ledgerService).createReversalEntry(eq(userLedger), eq(systemLedger), any(), anyString(), anyString());
+            verify(ledgerService).createWithdrawalReleaseEntry(
+                    eq(withdrawalSuspense), eq(userLedger), any(), anyString(), anyString());
             verify(walletCacheEvictionService).evictWalletCaches(1L, USER_ID);
             verify(eventPublisher).publishEvent(any());
         }
@@ -165,14 +166,14 @@ class RefundServiceTest {
 
             LedgerAccount userLedger = LedgerAccount.builder()
                     .id(10L).accountName("WALLET:1111111111").accountType(AccountType.ASSET).wallet(wallet).build();
-            LedgerAccount systemLedger = LedgerAccount.builder()
-                    .id(20L).accountName("PAYSTACK_LIABILITY").accountType(AccountType.LIABILITY).build();
+            LedgerAccount withdrawalSuspense = LedgerAccount.builder()
+                    .id(21L).accountName("WITHDRAWAL_SUSPENSE").accountType(AccountType.LIABILITY).build();
 
             when(transactionRepository.findByReference("WTH-XYZ")).thenReturn(Optional.of(original));
             when(walletRepository.findByIdWithLock(1L)).thenReturn(Optional.of(wallet));
             when(ledgerAccountRepository.findByWalletId(1L)).thenReturn(Optional.of(userLedger));
-            when(ledgerService.getOrCreateSystemAccount("PAYSTACK_LIABILITY")).thenReturn(systemLedger);
-            when(ledgerService.createReversalEntry(any(), any(), any(), anyString(), anyString()))
+            when(ledgerService.getOrCreateSystemAccount("WITHDRAWAL_SUSPENSE")).thenReturn(withdrawalSuspense);
+            when(ledgerService.createWithdrawalReleaseEntry(any(), any(), any(), anyString(), anyString()))
                     .thenReturn(JournalEntry.builder().reference("REV-456").description("Reversal").build());
             when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -180,7 +181,8 @@ class RefundServiceTest {
 
             assertThat(response.transactionType()).isEqualTo("REVERSAL");
             assertThat(original.getStatus()).isEqualTo(TransactionStatus.REVERSED);
-            verify(ledgerService).createReversalEntry(eq(userLedger), eq(systemLedger), any(), anyString(), anyString());
+            verify(ledgerService).createWithdrawalReleaseEntry(
+                    eq(withdrawalSuspense), eq(userLedger), any(), anyString(), anyString());
         }
     }
 }

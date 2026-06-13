@@ -95,6 +95,8 @@ public class WithdrawalServiceImpl implements WithdrawalService {
             return TransactionResponse.from(transaction);
         }
 
+        withdrawalTransactionWriter.settleWithdrawal(reference);
+
         transaction.setStatus(TransactionStatus.COMPLETED);
         transactionRepository.save(transaction);
 

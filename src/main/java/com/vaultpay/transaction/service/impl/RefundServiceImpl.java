@@ -27,17 +27,18 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import static com.vaultpay.common.util.ReferenceGenerator.generate;
+import com.vaultpay.transaction.support.TransactionConstants;
 
 import java.util.Map;
 import java.util.Set;
+
+import static com.vaultpay.common.util.ReferenceGenerator.generate;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class RefundServiceImpl implements RefundService {
 
-    private static final String PAYSTACK_SYSTEM_ACCOUNT = "PAYSTACK_LIABILITY";
     private static final Set<TransactionStatus> REVERSIBLE_STATUSES =
             Set.of(TransactionStatus.EXTERNAL_FAILED, TransactionStatus.FAILED, TransactionStatus.PENDING_EXTERNAL);
 
@@ -73,13 +74,14 @@ public class RefundServiceImpl implements RefundService {
         LedgerAccount userAccount = ledgerAccountRepository.findByWalletId(lockedWallet.getId())
                 .orElseThrow(() -> new BusinessException(
                         "Ledger account not found for wallet", HttpStatus.INTERNAL_SERVER_ERROR));
-        LedgerAccount systemAccount = ledgerService.getOrCreateSystemAccount(PAYSTACK_SYSTEM_ACCOUNT);
+        LedgerAccount withdrawalSuspense = ledgerService.getOrCreateSystemAccount(
+                TransactionConstants.WITHDRAWAL_SUSPENSE_ACCOUNT);
 
         String reversalRef = generate("REV");
         String description = "Reversal of " + original.getReference();
 
-        JournalEntry journal = ledgerService.createReversalEntry(
-                userAccount, systemAccount, original.getAmount(), reversalRef, description);
+        JournalEntry journal = ledgerService.createWithdrawalReleaseEntry(
+                withdrawalSuspense, userAccount, original.getAmount(), reversalRef, description);
 
         Transaction reversal = Transaction.builder()
                 .reference(reversalRef)

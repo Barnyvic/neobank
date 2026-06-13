@@ -17,25 +17,41 @@ public interface LedgerService {
             String description
     );
 
-    JournalEntry createFundingEntry(
+    JournalEntry createFundingReceiveEntry(
+            LedgerAccount paystackLiabilityAccount,
+            LedgerAccount fundingSuspenseAccount,
+            BigDecimal amount,
+            String reference,
+            String description
+    );
+
+    JournalEntry createFundingReleaseEntry(
+            LedgerAccount fundingSuspenseAccount,
             LedgerAccount userAccount,
+            BigDecimal amount,
+            String reference,
+            String description
+    );
+
+    JournalEntry createWithdrawalHoldEntry(
+            LedgerAccount userAccount,
+            LedgerAccount withdrawalSuspenseAccount,
+            BigDecimal amount,
+            String reference,
+            String description
+    );
+
+    JournalEntry createWithdrawalSettlementEntry(
+            LedgerAccount withdrawalSuspenseAccount,
             LedgerAccount paystackLiabilityAccount,
             BigDecimal amount,
             String reference,
             String description
     );
 
-    JournalEntry createWithdrawalEntry(
+    JournalEntry createWithdrawalReleaseEntry(
+            LedgerAccount withdrawalSuspenseAccount,
             LedgerAccount userAccount,
-            LedgerAccount paystackLiabilityAccount,
-            BigDecimal amount,
-            String reference,
-            String description
-    );
-
-    JournalEntry createReversalEntry(
-            LedgerAccount userAccount,
-            LedgerAccount systemAccount,
             BigDecimal amount,
             String reference,
             String description

@@ -92,9 +92,16 @@ public class FundingServiceImpl implements FundingService {
         LedgerAccount userAccount = ledgerAccountRepository.findByWalletId(wallet.getId())
                 .orElseThrow(() -> new BusinessException("Ledger account not found for wallet", HttpStatus.INTERNAL_SERVER_ERROR));
         LedgerAccount paystackAccount = ledgerService.getOrCreateSystemAccount(TransactionConstants.PAYSTACK_SYSTEM_ACCOUNT);
+        LedgerAccount fundingSuspense = ledgerService.getOrCreateSystemAccount(TransactionConstants.FUNDING_SUSPENSE_ACCOUNT);
 
-        JournalEntry journal = ledgerService.createFundingEntry(
-                userAccount, paystackAccount, transaction.getAmount(), reference, "Paystack funding: " + paystackReference);
+        String receiveRef = reference + "-RCV";
+        String releaseRef = reference + "-REL";
+        ledgerService.createFundingReceiveEntry(
+                paystackAccount, fundingSuspense, transaction.getAmount(), receiveRef,
+                "Paystack funding received: " + paystackReference);
+        JournalEntry journal = ledgerService.createFundingReleaseEntry(
+                fundingSuspense, userAccount, transaction.getAmount(), releaseRef,
+                "Paystack funding released: " + paystackReference);
 
         transaction.setStatus(TransactionStatus.COMPLETED);
         transaction.setJournalEntry(journal);

@@ -105,6 +105,8 @@ class FundingServiceTest {
             LedgerAccount userAccount = buildLedgerAccount(10L, wallet, BigDecimal.valueOf(1000));
             LedgerAccount paystackAccount = LedgerAccount.builder().id(20L)
                     .accountName("PAYSTACK_LIABILITY").accountType(AccountType.LIABILITY).build();
+            LedgerAccount fundingSuspense = LedgerAccount.builder().id(21L)
+                    .accountName("FUNDING_SUSPENSE").accountType(AccountType.LIABILITY).build();
 
             Transaction pendingTxn = Transaction.builder()
                     .id(200L).reference("FND-123").transactionType(TransactionType.DEPOSIT)
@@ -115,8 +117,11 @@ class FundingServiceTest {
             when(walletRepository.findByIdWithLock(1L)).thenReturn(Optional.of(wallet));
             when(ledgerAccountRepository.findByWalletId(1L)).thenReturn(Optional.of(userAccount));
             when(ledgerService.getOrCreateSystemAccount("PAYSTACK_LIABILITY")).thenReturn(paystackAccount);
-            when(ledgerService.createFundingEntry(any(), any(), any(), anyString(), anyString()))
-                    .thenReturn(JournalEntry.builder().reference("FND-123").description("Funding").build());
+            when(ledgerService.getOrCreateSystemAccount("FUNDING_SUSPENSE")).thenReturn(fundingSuspense);
+            when(ledgerService.createFundingReceiveEntry(any(), any(), any(), anyString(), anyString()))
+                    .thenReturn(JournalEntry.builder().reference("FND-123-RCV").description("Received").build());
+            when(ledgerService.createFundingReleaseEntry(any(), any(), any(), anyString(), anyString()))
+                    .thenReturn(JournalEntry.builder().reference("FND-123-REL").description("Released").build());
             when(transactionSupport.toJson(any())).thenReturn("{}");
             when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> inv.getArgument(0));
 
