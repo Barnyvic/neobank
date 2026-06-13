@@ -11,6 +11,7 @@ import com.vaultpay.ledger.repository.LedgerAccountRepository;
 import com.vaultpay.ledger.service.LedgerService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +21,7 @@ import com.vaultpay.wallet.entity.Wallet;
 import static com.vaultpay.common.util.MoneyUtil.scale;
 
 import java.math.BigDecimal;
+import java.util.Optional;
 
 @Slf4j
 @Service
@@ -161,15 +163,25 @@ public class LedgerServiceImpl implements LedgerService {
     @Override
     @Transactional
     public LedgerAccount getOrCreateSystemAccount(String accountName) {
-        return ledgerAccountRepository
-                .findByAccountNameAndAccountType(accountName, AccountType.LIABILITY)
-                .orElseGet(() -> {
-                    LedgerAccount account = LedgerAccount.builder()
-                            .accountName(accountName)
-                            .accountType(AccountType.LIABILITY)
-                            .build();
-                    return ledgerAccountRepository.save(account);
-                });
+        Optional<LedgerAccount> existing = ledgerAccountRepository
+                .findByAccountNameAndAccountType(accountName, AccountType.LIABILITY);
+        if (existing.isPresent()) {
+            return existing.get();
+        }
+
+        try {
+            LedgerAccount account = LedgerAccount.builder()
+                    .accountName(accountName)
+                    .accountType(AccountType.LIABILITY)
+                    .build();
+            return ledgerAccountRepository.save(account);
+        } catch (DataIntegrityViolationException ex) {
+            return ledgerAccountRepository
+                    .findByAccountNameAndAccountType(accountName, AccountType.LIABILITY)
+                    .orElseThrow(() -> new BusinessException(
+                            "Failed to resolve system ledger account: " + accountName,
+                            HttpStatus.INTERNAL_SERVER_ERROR));
+        }
     }
 
     private void validateBalanced(JournalEntry journalEntry) {

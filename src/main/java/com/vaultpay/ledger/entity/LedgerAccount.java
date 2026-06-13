@@ -9,7 +9,11 @@ import lombok.*;
 import java.math.BigDecimal;
 
 @Entity
-@Table(name = "ledger_accounts")
+@Table(
+        name = "ledger_accounts",
+        uniqueConstraints = @UniqueConstraint(
+                name = "idx_ledger_accounts_name_type",
+                columnNames = {"account_name", "account_type"}))
 @Getter
 @Setter
 @NoArgsConstructor

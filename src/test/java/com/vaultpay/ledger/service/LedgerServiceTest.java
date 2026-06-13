@@ -16,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.math.BigDecimal;
 import java.util.Optional;
@@ -158,6 +159,24 @@ class LedgerServiceTest {
             assertThat(result.getAccountName()).isEqualTo("PAYSTACK_LIABILITY");
             assertThat(result.getAccountType()).isEqualTo(AccountType.LIABILITY);
             verify(ledgerAccountRepository).save(any(LedgerAccount.class));
+        }
+
+        @Test
+        @DisplayName("should return existing account when concurrent insert hits unique constraint")
+        void shouldReturnExistingWhenConcurrentInsertFails() {
+            LedgerAccount existing = buildAccount(10L, AccountType.LIABILITY);
+            existing.setAccountName("PAYSTACK_LIABILITY");
+            when(ledgerAccountRepository.findByAccountNameAndAccountType("PAYSTACK_LIABILITY", AccountType.LIABILITY))
+                    .thenReturn(Optional.empty())
+                    .thenReturn(Optional.of(existing));
+            when(ledgerAccountRepository.save(any(LedgerAccount.class)))
+                    .thenThrow(new DataIntegrityViolationException("duplicate key"));
+
+            LedgerAccount result = ledgerService.getOrCreateSystemAccount("PAYSTACK_LIABILITY");
+
+            assertThat(result.getId()).isEqualTo(10L);
+            verify(ledgerAccountRepository, times(2))
+                    .findByAccountNameAndAccountType("PAYSTACK_LIABILITY", AccountType.LIABILITY);
         }
     }
 
