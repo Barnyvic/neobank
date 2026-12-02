@@ -9,5 +9,12 @@ public interface FundingService {
 
     TransactionResponse completeFunding(String reference, String paystackReference);
 
+    /**
+     * Completes funding after verifying the amount and currency the gateway reports (amount in the
+     * currency's minor unit, e.g. kobo) against what was initialised. A mismatch is never credited.
+     */
+    TransactionResponse completeFunding(String reference, String paystackReference,
+                                        java.math.BigDecimal paidAmountMinor, String paidCurrency);
+
     void failFunding(String reference);
 }

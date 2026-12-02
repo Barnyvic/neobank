@@ -12,6 +12,7 @@ public record TransferRequest(
         String recipientWalletNumber,
 
         @NotNull(message = "Amount is required")
+        @Digits(integer = 15, fraction = 2, message = "Amount must have at most 2 decimal places")
         @DecimalMin(value = "1.00", message = "Minimum transfer amount is 1.00")
         BigDecimal amount,
 

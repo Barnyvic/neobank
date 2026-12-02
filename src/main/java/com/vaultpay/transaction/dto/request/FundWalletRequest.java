@@ -1,6 +1,7 @@
 package com.vaultpay.transaction.dto.request;
 
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 
@@ -12,6 +13,7 @@ public record FundWalletRequest(
         Long walletId,
 
         @NotNull(message = "Amount is required")
+        @Digits(integer = 15, fraction = 2, message = "Amount must have at most 2 decimal places")
         @DecimalMin(value = "100.00", message = "Minimum funding amount is 100.00")
         BigDecimal amount,
 

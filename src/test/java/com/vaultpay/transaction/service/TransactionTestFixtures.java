@@ -24,7 +24,7 @@ final class TransactionTestFixtures {
     static LedgerAccount buildLedgerAccount(Long id, Wallet wallet, BigDecimal balance) {
         return LedgerAccount.builder()
                 .id(id).accountName("WALLET:" + wallet.getWalletNumber())
-                .accountType(AccountType.ASSET).wallet(wallet)
+                .accountType(AccountType.LIABILITY).wallet(wallet)
                 .balance(balance)
                 .build();
     }

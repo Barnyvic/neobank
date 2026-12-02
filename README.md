@@ -126,7 +126,7 @@ Flyway migrations under `src/main/resources/db/migration/`:
 | V2 | `wallets` |
 | V3 | `ledger_accounts`, `journal_entries`, `ledger_entries` |
 | V4 | `transactions` |
-| V5 | `audit_logs` — persisted security and business audit trail |
+| V5 | `audit_log` — persisted security and business audit trail |
 | V7 | `roles` (RBAC) |
 | V8+ | Reversal fields, optimistic locking (`version`) on transactions |
 | V10 | `fraud_alerts` for flagged / blocked activity |

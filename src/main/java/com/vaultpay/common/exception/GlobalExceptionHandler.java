@@ -15,6 +15,7 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.LockedException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -35,6 +36,31 @@ public class GlobalExceptionHandler {
                         .success(false)
                         .message(ex.getMessage())
                         .errorCode(ex.getErrorCode().name())
+                        .path(request.getRequestURI())
+                        .requestId(MDC.get(MdcKeys.REQUEST_ID))
+                        .build());
+    }
+
+    /**
+     * Two concurrent requests with the same idempotency key both pass the "already exists?" check and
+     * the loser trips the unique index. Report that as a duplicate (the client retries and receives the
+     * original transaction) instead of an opaque 500.
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleDataIntegrityViolation(
+            DataIntegrityViolationException ex, HttpServletRequest request) {
+        String detail = String.valueOf(ex.getMostSpecificCause().getMessage());
+        boolean duplicateKey = detail.contains("idempotency_key") || detail.contains("transactions_reference_key");
+        if (!duplicateKey) {
+            return handleGenericException(ex, request);
+        }
+        log.warn("Duplicate idempotency key rejected at the database: {}", request.getRequestURI());
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(ApiResponse.<Void>builder()
+                        .success(false)
+                        .message("A request with this idempotency key is already being processed. Retry to fetch the result.")
+                        .errorCode(ErrorCode.DUPLICATE_TRANSACTION.name())
                         .path(request.getRequestURI())
                         .requestId(MDC.get(MdcKeys.REQUEST_ID))
                         .build());

@@ -79,7 +79,9 @@ public class WalletServiceImpl implements WalletService {
 
         LedgerAccount ledgerAccount = LedgerAccount.builder()
                 .accountName("WALLET:" + walletNumber)
-                .accountType(AccountType.ASSET)
+                // A customer's balance is money the bank owes them: a credit-normal LIABILITY account.
+                // (ASSET would invert every sign: credits would shrink the balance.)
+                .accountType(AccountType.LIABILITY)
                 .wallet(wallet)
                 .build();
         ledgerAccountRepository.save(ledgerAccount);

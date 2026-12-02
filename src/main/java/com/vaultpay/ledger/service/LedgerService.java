@@ -57,5 +57,17 @@ public interface LedgerService {
             String description
     );
 
+    /**
+     * Undoes a withdrawal settlement (used when the gateway reverses a payout that was already
+     * reported successful): debits the Paystack account and credits the withdrawal suspense account.
+     */
+    JournalEntry createWithdrawalUnsettleEntry(
+            LedgerAccount withdrawalSuspenseAccount,
+            LedgerAccount paystackLiabilityAccount,
+            BigDecimal amount,
+            String reference,
+            String description
+    );
+
     LedgerAccount getOrCreateSystemAccount(String accountName);
 }

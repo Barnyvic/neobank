@@ -30,6 +30,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.Map;
 import java.util.Optional;
 
@@ -77,14 +78,22 @@ public class FundingServiceImpl implements FundingService {
     }
 
     @Override
-    @Transactional
     public TransactionResponse completeFunding(String reference, String paystackReference) {
+        return completeFunding(reference, paystackReference, null, null);
+    }
+
+    @Override
+    @Transactional
+    public TransactionResponse completeFunding(String reference, String paystackReference,
+                                               BigDecimal paidAmountMinor, String paidCurrency) {
         Transaction transaction = transactionRepository.findByReference(reference)
                 .orElseThrow(() -> new ResourceNotFoundException("Transaction", reference));
 
         if (transaction.getStatus() == TransactionStatus.COMPLETED) {
             return TransactionResponse.from(transaction);
         }
+
+        verifyPaidAmount(transaction, paidAmountMinor, paidCurrency);
 
         Wallet wallet = walletRepository.findByIdWithLock(transaction.getDestWallet().getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Wallet", transaction.getDestWallet().getId().toString()));
@@ -123,6 +132,23 @@ public class FundingServiceImpl implements FundingService {
         log.info("Funding completed: ref={}, amount={}, wallet={}", reference, transaction.getAmount(), wallet.getWalletNumber());
 
         return TransactionResponse.from(transaction);
+    }
+
+    private void verifyPaidAmount(Transaction transaction, BigDecimal paidAmountMinor, String paidCurrency) {
+        if (paidAmountMinor == null && paidCurrency == null) {
+            return;
+        }
+        BigDecimal expectedMinor = transaction.getAmount().multiply(BigDecimal.valueOf(100));
+        boolean amountMatches = paidAmountMinor != null && paidAmountMinor.compareTo(expectedMinor) == 0;
+        boolean currencyMatches = paidCurrency != null && paidCurrency.equalsIgnoreCase(transaction.getCurrency());
+        if (!amountMatches || !currencyMatches) {
+            log.error("Funding amount mismatch, not crediting: ref={}, expected={} {}, gateway reported={} {}",
+                    transaction.getReference(), expectedMinor.toPlainString(), transaction.getCurrency(),
+                    paidAmountMinor, paidCurrency);
+            throw new BusinessException(
+                    "Gateway amount does not match the funding request",
+                    HttpStatus.CONFLICT, ErrorCode.CONFLICT);
+        }
     }
 
     @Override

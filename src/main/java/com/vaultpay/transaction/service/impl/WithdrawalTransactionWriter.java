@@ -37,6 +37,9 @@ import java.util.Map;
 import java.util.Optional;
 
 import static com.vaultpay.common.util.MoneyUtil.hasSufficientFunds;
+import java.math.BigDecimal;
+
+import static com.vaultpay.common.util.MoneyUtil.scale;
 import static com.vaultpay.common.util.ReferenceGenerator.generate;
 import static com.vaultpay.transaction.support.TransactionSupport.maskAccountNumber;
 
@@ -92,7 +95,8 @@ public class WithdrawalTransactionWriter {
         LedgerAccount userAccount = ledgerAccountRepository.findByWalletId(lockedWallet.getId())
                 .orElseThrow(() -> new BusinessException(
                         "Ledger account not found for wallet", HttpStatus.INTERNAL_SERVER_ERROR));
-        if (!hasSufficientFunds(userAccount.getBalance(), request.amount())) {
+        BigDecimal amount = scale(request.amount());
+        if (!hasSufficientFunds(userAccount.getBalance(), amount)) {
             throw new InsufficientFundsException();
         }
 
@@ -103,13 +107,13 @@ public class WithdrawalTransactionWriter {
         String description = "Withdrawal to bank " + request.bankCode() + " - " + maskedAccount;
 
         JournalEntry journal = ledgerService.createWithdrawalHoldEntry(
-                userAccount, withdrawalSuspense, request.amount(), reference, description);
+                userAccount, withdrawalSuspense, amount, reference, description);
 
         Transaction transaction = Transaction.builder()
                 .reference(reference)
                 .transactionType(TransactionType.WITHDRAWAL)
                 .status(TransactionStatus.PENDING_EXTERNAL)
-                .amount(request.amount())
+                .amount(amount)
                 .currency(lockedWallet.getCurrency().name())
                 .description(description)
                 .sourceWallet(lockedWallet)
@@ -129,7 +133,7 @@ public class WithdrawalTransactionWriter {
                 userId,
                 Map.of(
                         "reference", reference,
-                        "amount", request.amount().toPlainString(),
+                        "amount", amount.toPlainString(),
                         "bankCode", request.bankCode(),
                         "accountNumber", maskedAccount));
 
@@ -141,7 +145,7 @@ public class WithdrawalTransactionWriter {
                 accountHolderName,
                 request.bankCode(),
                 request.accountNumber(),
-                request.amount(),
+                amount,
                 userId,
                 lockedWallet.getId(),
                 description);

@@ -35,6 +35,12 @@ public class TransactionServiceImpl implements TransactionService {
     }
 
     @Override
+    public TransactionResponse completeFunding(String reference, String paystackReference,
+                                               java.math.BigDecimal paidAmountMinor, String paidCurrency) {
+        return fundingService.completeFunding(reference, paystackReference, paidAmountMinor, paidCurrency);
+    }
+
+    @Override
     public TransactionResponse withdraw(Long userId, WithdrawRequest request) {
         return withdrawalService.withdraw(userId, request);
     }

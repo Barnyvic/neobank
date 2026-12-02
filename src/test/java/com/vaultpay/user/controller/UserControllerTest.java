@@ -58,6 +58,17 @@ class UserControllerTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    /**
+     * Request DTOs mark secrets (password, PIN) as write-only so they are never serialised in
+     * responses. A normal mapper therefore drops them when the test builds a request body, which
+     * made every such request fail validation with 400. Serialise with annotations disabled.
+     */
+    private String requestJson(Object request) throws com.fasterxml.jackson.core.JsonProcessingException {
+        return objectMapper.copy()
+                .disable(com.fasterxml.jackson.databind.MapperFeature.USE_ANNOTATIONS)
+                .writeValueAsString(request);
+    }
+
     @MockBean
     private UserService userService;
 
@@ -68,7 +79,19 @@ class UserControllerTest {
     private TokenBlacklistService tokenBlacklistService;
 
     @MockBean
-    private UserDetailsService userDetailsService;
+    private com.vaultpay.auth.security.CustomUserDetailsService userDetailsService;
+
+    @MockBean
+    private com.vaultpay.auth.service.AccessTokenStore accessTokenStore;
+
+    @MockBean
+    private com.vaultpay.common.audit.AuditService auditService;
+
+    @MockBean
+    private com.vaultpay.common.audit.AuditRequestContext auditRequestContext;
+
+    @MockBean
+    private com.vaultpay.common.ratelimit.ClientIdentityResolver clientIdentityResolver;
 
 
     private static final Long USER_ID = 1L;
@@ -152,7 +175,7 @@ class UserControllerTest {
             mockMvc.perform(put("/api/v1/users/me")
                             .with(withUserPrincipal())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(request)))
+                            .content(requestJson(request)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.message").value("Profile updated"))
                     .andExpect(jsonPath("$.data.firstName").value("Jane"))
@@ -167,7 +190,7 @@ class UserControllerTest {
             UpdateProfileRequest request = new UpdateProfileRequest("Jane", null, null);
             mockMvc.perform(put("/api/v1/users/me")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(request)))
+                            .content(requestJson(request)))
                     .andExpect(status().isUnauthorized());
         }
     }
@@ -184,7 +207,7 @@ class UserControllerTest {
             mockMvc.perform(post("/api/v1/users/me/pin")
                             .with(withUserPrincipal())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(request)))
+                            .content(requestJson(request)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.success").value(true))
                     .andExpect(jsonPath("$.message").value("Transaction PIN set successfully"));
@@ -198,7 +221,7 @@ class UserControllerTest {
             SetTransactionPinRequest request = new SetTransactionPinRequest("1234", "1234");
             mockMvc.perform(post("/api/v1/users/me/pin")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(request)))
+                            .content(requestJson(request)))
                     .andExpect(status().isUnauthorized());
         }
     }
@@ -215,7 +238,7 @@ class UserControllerTest {
             mockMvc.perform(post("/api/v1/users/me/close")
                             .with(withUserPrincipal())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(request)))
+                            .content(requestJson(request)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.success").value(true))
                     .andExpect(jsonPath("$.message").value("Account closed successfully"));

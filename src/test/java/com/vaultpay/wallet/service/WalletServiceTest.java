@@ -82,6 +82,24 @@ class WalletServiceTest {
         }
 
         @Test
+        @DisplayName("wallet ledger accounts are credit-normal LIABILITY accounts (customer money the bank owes)")
+        void walletLedgerAccountIsLiability() {
+            User user = User.builder().id(USER_ID).build();
+            Wallet savedWallet = buildWallet(1L, "1234567890", Currency.NGN, WalletStatus.ACTIVE, user);
+            when(walletRepository.existsByUserIdAndCurrency(USER_ID, Currency.NGN)).thenReturn(false);
+            when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+            when(walletRepository.findByWalletNumber(any())).thenReturn(Optional.empty());
+            when(walletRepository.save(any(Wallet.class))).thenReturn(savedWallet);
+            when(ledgerAccountRepository.save(any(LedgerAccount.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            walletService.createWallet(USER_ID, new CreateWalletRequest("NGN"));
+
+            org.mockito.ArgumentCaptor<LedgerAccount> captor = org.mockito.ArgumentCaptor.forClass(LedgerAccount.class);
+            verify(ledgerAccountRepository).save(captor.capture());
+            assertThat(captor.getValue().getAccountType()).isEqualTo(com.vaultpay.ledger.enums.AccountType.LIABILITY);
+        }
+
+        @Test
         @DisplayName("should reject duplicate currency wallet for user")
         void shouldRejectDuplicateCurrency() {
             CreateWalletRequest request = new CreateWalletRequest("NGN");

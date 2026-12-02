@@ -71,16 +71,21 @@ public class TransferServiceImpl implements TransferService {
             throw new BusinessException("Invalid transaction PIN", HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHORIZED);
         }
 
-        Wallet sourceWallet = walletRepository.findByUserId(userId).stream()
-                .filter(w -> w.getStatus() == WalletStatus.ACTIVE)
-                .findFirst()
-                .orElseThrow(() -> new ResourceNotFoundException("Active wallet", userId.toString()));
-
-        transactionSupport.validateWalletActive(sourceWallet, "Source");
-
         Wallet destWallet = walletRepository.findByWalletNumber(request.recipientWalletNumber())
                 .orElseThrow(() -> new ResourceNotFoundException("Wallet", request.recipientWalletNumber()));
         transactionSupport.validateWalletActive(destWallet, "Destination");
+
+        // Send from the sender's active wallet in the recipient's currency. Picking "the first active
+        // wallet" could move NGN into a USD wallet at 1:1.
+        Wallet sourceWallet = walletRepository.findByUserId(userId).stream()
+                .filter(w -> w.getStatus() == WalletStatus.ACTIVE)
+                .filter(w -> w.getCurrency() == destWallet.getCurrency())
+                .findFirst()
+                .orElseThrow(() -> new BusinessException(
+                        "You have no active " + destWallet.getCurrency() + " wallet to send from",
+                        HttpStatus.BAD_REQUEST));
+
+        transactionSupport.validateWalletActive(sourceWallet, "Source");
 
         if (sourceWallet.getId().equals(destWallet.getId())) {
             throw new BusinessException("Cannot transfer to the same wallet", HttpStatus.BAD_REQUEST);
