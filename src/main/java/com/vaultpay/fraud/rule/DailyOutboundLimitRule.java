@@ -33,8 +33,12 @@ public class DailyOutboundLimitRule implements FraudRule {
         }
 
         LocalDateTime since = LocalDateTime.now().minusHours(24);
-        BigDecimal spentToday = scale(transactionRepository.sumOutboundAmountSince(context.userId(), since));
-        BigDecimal projectedTotal = spentToday.add(context.amount());
+        // Totals are per currency; convert each to the base currency the limit is expressed in.
+        BigDecimal spentToday = BigDecimal.ZERO;
+        for (Object[] row : transactionRepository.sumOutboundAmountByCurrencySince(context.userId(), since)) {
+            spentToday = spentToday.add(properties.toBase((BigDecimal) row[1], (String) row[0]));
+        }
+        BigDecimal projectedTotal = scale(spentToday).add(properties.toBase(context.amount(), context.currency()));
 
         if (projectedTotal.compareTo(properties.getMaxDailyOutbound()) > 0) {
             return Optional.of(new FraudRuleResult(

@@ -35,8 +35,10 @@ public class RateLimitKeyResolver {
             return Optional.of(Group.PUBLIC);
         }
 
-        if (path.equals("/api/v1/paystack/webhook") && HttpMethod.POST.matches(method)) {
-            return Optional.of(Group.PUBLIC);
+        // The Paystack webhook is authenticated by its HMAC signature and arrives in bursts from a
+        // few IPs. Throttling it per IP would 429 legitimate payment events.
+        if (path.equals("/api/v1/paystack/webhook")) {
+            return Optional.empty();
         }
 
         return Optional.of(Group.AUTHENTICATED);

@@ -202,7 +202,7 @@ class UserControllerTest {
         @Test
         @DisplayName("should return 200 when pin and confirm match")
         void shouldReturn200WhenMatch() throws Exception {
-            SetTransactionPinRequest request = new SetTransactionPinRequest("1234", "1234");
+            SetTransactionPinRequest request = new SetTransactionPinRequest("1234", "1234", "SecurePass1!");
 
             mockMvc.perform(post("/api/v1/users/me/pin")
                             .with(withUserPrincipal())
@@ -218,7 +218,7 @@ class UserControllerTest {
         @Test
         @DisplayName("should return 401 when not authenticated")
         void shouldReturn401WhenNotAuthenticated() throws Exception {
-            SetTransactionPinRequest request = new SetTransactionPinRequest("1234", "1234");
+            SetTransactionPinRequest request = new SetTransactionPinRequest("1234", "1234", "SecurePass1!");
             mockMvc.perform(post("/api/v1/users/me/pin")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(requestJson(request)))

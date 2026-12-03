@@ -207,6 +207,7 @@ Use **exact origins** (scheme + host + port), not `*` when `allow-credentials` i
 | **Paystack HTTP** | Pooled client with connect/read timeouts so slow gateway responses cannot exhaust Tomcat threads. |
 | **Webhook verification** | HMAC signature check before any state change; funding/withdrawal handlers are idempotent by reference. |
 | **Withdrawal retries** | Async listener re-attempts failed Paystack transfers; auto-reversal after max attempts. |
+| **Stuck-withdrawal sweep** | Every minute, withdrawals stuck in `PENDING_EXTERNAL`/`EXTERNAL_FAILED` (15 min) or `PROCESSING` (2 h) are checked against Paystack (`/transfer/verify`) and completed, reversed or refunded, so a lost retry job or webhook cannot hold money forever. |
 | **Structured errors** | `GlobalExceptionHandler` maps domain exceptions to consistent `ApiResponse` JSON. |
 
 ---

@@ -15,6 +15,14 @@ public class WebConfig implements WebMvcConfigurer {
     }
 
     @Override
+    public void addFormatters(org.springframework.format.FormatterRegistry registry) {
+        // Without this, the documented `?format=csv` (and the controller's own default "csv") fails to
+        // bind to the upper-case enum and every statement request returned 500.
+        registry.addConverter(String.class, com.vaultpay.transaction.enums.StatementExportFormat.class,
+                com.vaultpay.transaction.enums.StatementExportFormat::from);
+    }
+
+    @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(auditInterceptor)
                 .addPathPatterns("/api/**");

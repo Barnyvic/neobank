@@ -28,6 +28,18 @@ class GlobalExceptionHandlerIdempotencyTest {
     }
 
     @Test
+    @DisplayName("a concurrent duplicate registration (SQLSTATE 23505) is a 409 CONFLICT, not a 500")
+    void uniqueViolationIsConflict() {
+        var sql = new java.sql.SQLException("duplicate key value violates unique constraint \"users_email_key\"", "23505");
+        var response = handler.handleDataIntegrityViolation(
+                new DataIntegrityViolationException("could not execute statement", sql), request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody().getErrorCode()).isEqualTo("CONFLICT");
+        assertThat(response.getBody().getMessage()).doesNotContain("users_email_key");
+    }
+
+    @Test
     @DisplayName("any other integrity violation stays a generic 500 and leaks nothing")
     void otherViolationsStayInternalErrors() {
         var cause = new RuntimeException("ERROR: null value in column \"secret_column\" violates not-null constraint");

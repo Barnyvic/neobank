@@ -25,6 +25,11 @@ public class WithdrawalRetryProcessor {
         log.info("Processing withdrawal retry: ref={}, attempt={}/{}",
                 reference, currentAttempt, properties.getMaxRetries());
 
+        if (withdrawalTransactionWriter.isRetryNoLongerNeeded(reference)) {
+            log.info("Dropping withdrawal retry, transaction already resolved: ref={}", reference);
+            return;
+        }
+
         if (currentAttempt > properties.getMaxRetries()) {
             log.warn("Max retries exhausted for ref={}, initiating auto-refund", reference);
             withdrawalTransactionWriter.markFailedAndRefund(reference);

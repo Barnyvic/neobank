@@ -55,6 +55,30 @@ class WithdrawalRetryProcessorTest {
     class Process {
 
         @Test
+        @DisplayName("a queued retry is dropped when the gateway already completed (or we already refunded) the withdrawal")
+        void shouldDropRetryWhenAlreadyResolved() {
+            WithdrawalRetryJob job = createJob(2);
+            org.mockito.Mockito.when(withdrawalTransactionWriter.isRetryNoLongerNeeded("WTH-TEST")).thenReturn(true);
+
+            processor.process(job);
+
+            org.mockito.Mockito.verifyNoInteractions(paystackOutboundService, withdrawalRetryQueue);
+            org.mockito.Mockito.verify(withdrawalTransactionWriter, org.mockito.Mockito.never()).markFailedAndRefund(org.mockito.ArgumentMatchers.anyString());
+            org.mockito.Mockito.verify(withdrawalTransactionWriter, org.mockito.Mockito.never()).markProcessing(org.mockito.ArgumentMatchers.anyString());
+        }
+
+        @Test
+        @DisplayName("an exhausted job for an already-resolved withdrawal is not auto-refunded")
+        void shouldNotRefundResolvedWithdrawalAfterExhaustion() {
+            WithdrawalRetryJob job = createJob(4);
+            org.mockito.Mockito.when(withdrawalTransactionWriter.isRetryNoLongerNeeded("WTH-TEST")).thenReturn(true);
+
+            processor.process(job);
+
+            org.mockito.Mockito.verify(withdrawalTransactionWriter, org.mockito.Mockito.never()).markFailedAndRefund(org.mockito.ArgumentMatchers.anyString());
+        }
+
+        @Test
         @DisplayName("should call Paystack then update status in separate DB transaction")
         void shouldRetryAndUpdateOnSuccess() {
             WithdrawalRetryJob job = createJob(1);

@@ -17,7 +17,7 @@ public class SingleTransactionLimitRule implements FraudRule {
 
     @Override
     public Optional<FraudRuleResult> evaluate(FraudCheckContext context) {
-        if (context.amount().compareTo(properties.getMaxSingleTransaction()) > 0) {
+        if (properties.toBase(context.amount(), context.currency()).compareTo(properties.getMaxSingleTransaction()) > 0) {
             return Optional.of(new FraudRuleResult(
                     FraudRuleType.SINGLE_TRANSACTION_LIMIT,
                     FraudSeverity.BLOCK,

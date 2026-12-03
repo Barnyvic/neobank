@@ -16,6 +16,19 @@ public interface WalletRepository extends JpaRepository<Wallet, Long> {
 
     Optional<Wallet> findByWalletNumber(String walletNumber);
 
+    /**
+     * True while a payout from this wallet is still unresolved. Its money is held in suspense, so the
+     * wallet balance can read zero even though a refund may still land on the wallet.
+     */
+    @Query("""
+            SELECT COUNT(t) > 0 FROM Transaction t
+            WHERE t.sourceWallet.id = :walletId
+            AND t.status IN (com.vaultpay.transaction.enums.TransactionStatus.PENDING_EXTERNAL,
+                             com.vaultpay.transaction.enums.TransactionStatus.PROCESSING,
+                             com.vaultpay.transaction.enums.TransactionStatus.EXTERNAL_FAILED)
+            """)
+    boolean hasInFlightOutbound(@org.springframework.data.repository.query.Param("walletId") Long walletId);
+
     List<Wallet> findByUserId(Long userId);
 
     Optional<Wallet> findByUserIdAndCurrency(Long userId, Currency currency);

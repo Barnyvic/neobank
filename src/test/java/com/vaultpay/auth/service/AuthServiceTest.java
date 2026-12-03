@@ -290,8 +290,8 @@ class AuthServiceTest {
         @Test
         @DisplayName("should return new tokens and revoke old refresh token")
         void shouldReturnNewTokensAndRevokeOld() {
-            User user = User.builder().id(USER_ID).email(EMAIL).passwordHash("hashed").build();
-            when(refreshTokenStore.getUserId(REFRESH_TOKEN)).thenReturn(USER_ID);
+            User user = User.builder().id(USER_ID).email(EMAIL).passwordHash("hashed").status(UserStatus.ACTIVE).build();
+            when(refreshTokenStore.consume(REFRESH_TOKEN)).thenReturn(USER_ID);
             when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
             when(refreshTokenStore.createToken(USER_ID)).thenReturn("new-refresh");
             when(jwtService.generateAccessToken(any())).thenReturn("new-access");
@@ -300,24 +300,38 @@ class AuthServiceTest {
 
             assertThat(response.getAccessToken()).isEqualTo("new-access");
             assertThat(response.getRefreshToken()).isEqualTo("new-refresh");
-            verify(refreshTokenStore).revoke(REFRESH_TOKEN);
+            verify(refreshTokenStore).consume(REFRESH_TOKEN);
+        }
+
+        @Test
+        @DisplayName("a suspended account cannot refresh and loses all its refresh tokens")
+        void shouldRejectInactiveUser() {
+            User user = User.builder().id(USER_ID).email(EMAIL).passwordHash("hashed").status(UserStatus.SUSPENDED).build();
+            when(refreshTokenStore.consume(REFRESH_TOKEN)).thenReturn(USER_ID);
+            when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+
+            assertThatThrownBy(() -> authService.refreshToken(REFRESH_TOKEN))
+                    .isInstanceOf(UnauthorizedException.class)
+                    .hasMessageContaining("not active");
+            verify(refreshTokenStore).revokeAllForUser(USER_ID);
+            verify(refreshTokenStore, never()).createToken(any());
         }
 
         @Test
         @DisplayName("should throw when refresh token is invalid or expired")
         void shouldThrowWhenRefreshTokenInvalid() {
-            when(refreshTokenStore.getUserId(REFRESH_TOKEN)).thenReturn(null);
+            when(refreshTokenStore.consume(REFRESH_TOKEN)).thenReturn(null);
 
             assertThatThrownBy(() -> authService.refreshToken(REFRESH_TOKEN))
                     .isInstanceOf(UnauthorizedException.class)
                     .hasMessageContaining("Invalid or expired refresh token");
-            verify(refreshTokenStore, never()).revoke(any());
+            verify(refreshTokenStore, never()).createToken(any());
         }
 
         @Test
         @DisplayName("should throw when user not found for refresh token userId")
         void shouldThrowWhenUserNotFound() {
-            when(refreshTokenStore.getUserId(REFRESH_TOKEN)).thenReturn(USER_ID);
+            when(refreshTokenStore.consume(REFRESH_TOKEN)).thenReturn(USER_ID);
             when(userRepository.findById(USER_ID)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> authService.refreshToken(REFRESH_TOKEN))

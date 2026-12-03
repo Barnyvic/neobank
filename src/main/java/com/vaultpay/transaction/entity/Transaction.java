@@ -59,6 +59,7 @@ public class Transaction extends Auditable {
     @Column(name = "idempotency_key", unique = true)
     private String idempotencyKey;
 
+    @org.hibernate.annotations.ColumnTransformer(write = "?::jsonb")
     @Column(columnDefinition = "jsonb")
     private String metadata;
 

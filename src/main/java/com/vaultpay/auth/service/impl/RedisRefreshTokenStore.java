@@ -9,12 +9,14 @@ import org.springframework.stereotype.Service;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 public class RedisRefreshTokenStore implements RefreshTokenStore {
 
     private static final String KEY_PREFIX = "auth:refresh:";
+    private static final String USER_INDEX_PREFIX = "auth:refresh:user:";
 
     private final StringRedisTemplate redisTemplate;
     private final SecureRandom secureRandom = new SecureRandom();
@@ -26,11 +28,12 @@ public class RedisRefreshTokenStore implements RefreshTokenStore {
     public String createToken(Long userId) {
         String token = generateToken();
         String key = KEY_PREFIX + token;
-        redisTemplate.opsForValue().set(
-                key,
-                userId.toString(),
-                Duration.ofHours(refreshTokenTtlHours)
-        );
+        Duration ttl = Duration.ofHours(refreshTokenTtlHours);
+        redisTemplate.opsForValue().set(key, userId.toString(), ttl);
+        // Per-user index so "log out everywhere" does not need to scan the whole keyspace.
+        String indexKey = USER_INDEX_PREFIX + userId;
+        redisTemplate.opsForSet().add(indexKey, token);
+        redisTemplate.expire(indexKey, ttl);
         return token;
     }
 
@@ -49,20 +52,43 @@ public class RedisRefreshTokenStore implements RefreshTokenStore {
     }
 
     @Override
+    public Long consume(String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank()) {
+            return null;
+        }
+        String value = redisTemplate.opsForValue().getAndDelete(KEY_PREFIX + refreshToken);
+        if (value == null) {
+            return null;
+        }
+        try {
+            Long userId = Long.parseLong(value);
+            redisTemplate.opsForSet().remove(USER_INDEX_PREFIX + userId, refreshToken);
+            return userId;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    @Override
     public void revoke(String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank()) {
+            return;
+        }
         String key = KEY_PREFIX + refreshToken;
-        redisTemplate.delete(key);
+        String value = redisTemplate.opsForValue().getAndDelete(key);
+        if (value != null) {
+            redisTemplate.opsForSet().remove(USER_INDEX_PREFIX + value, refreshToken);
+        }
     }
 
     @Override
     public void revokeAllForUser(Long userId) {
-        String pattern = KEY_PREFIX + "*";
-        redisTemplate.keys(pattern).forEach(key -> {
-            String value = redisTemplate.opsForValue().get(key);
-            if (userId.toString().equals(value)) {
-                redisTemplate.delete(key);
-            }
-        });
+        String indexKey = USER_INDEX_PREFIX + userId;
+        Set<String> tokens = redisTemplate.opsForSet().members(indexKey);
+        if (tokens != null) {
+            tokens.forEach(token -> redisTemplate.delete(KEY_PREFIX + token));
+        }
+        redisTemplate.delete(indexKey);
     }
 
     private String generateToken() {

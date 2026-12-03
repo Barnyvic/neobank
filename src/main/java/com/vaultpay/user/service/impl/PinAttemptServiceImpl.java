@@ -23,7 +23,10 @@ public class PinAttemptServiceImpl implements PinAttemptService {
     public void recordFailure(Long userId) {
         String key = KEY_PREFIX + userId;
         Long count = redisTemplate.opsForValue().increment(key);
-        if (count != null && count == 1L) {
+        // Also repair a counter that lost its TTL (e.g. crash between INCR and EXPIRE), which would
+        // otherwise lock the user out forever.
+        Long ttl = redisTemplate.getExpire(key);
+        if (count != null && (count == 1L || ttl == null || ttl < 0)) {
             redisTemplate.expire(key, securityProperties.getPin().getLockoutMinutes(), TimeUnit.MINUTES);
         }
         if (count != null && count >= securityProperties.getPin().getMaxAttempts()) {

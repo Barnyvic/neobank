@@ -26,7 +26,7 @@ public class NewRecipientRule implements FraudRule {
             return Optional.empty();
         }
 
-        if (context.amount().compareTo(properties.getNewRecipientReviewThreshold()) <= 0) {
+        if (properties.toBase(context.amount(), context.currency()).compareTo(properties.getNewRecipientReviewThreshold()) <= 0) {
             return Optional.empty();
         }
 

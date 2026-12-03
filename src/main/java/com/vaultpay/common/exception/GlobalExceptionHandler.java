@@ -51,7 +51,8 @@ public class GlobalExceptionHandler {
             DataIntegrityViolationException ex, HttpServletRequest request) {
         String detail = String.valueOf(ex.getMostSpecificCause().getMessage());
         boolean duplicateKey = detail.contains("idempotency_key") || detail.contains("transactions_reference_key");
-        if (!duplicateKey) {
+        boolean uniqueViolation = duplicateKey || isUniqueViolation(ex);
+        if (!uniqueViolation) {
             return handleGenericException(ex, request);
         }
         log.warn("Duplicate idempotency key rejected at the database: {}", request.getRequestURI());
@@ -59,11 +60,26 @@ public class GlobalExceptionHandler {
                 .status(HttpStatus.CONFLICT)
                 .body(ApiResponse.<Void>builder()
                         .success(false)
-                        .message("A request with this idempotency key is already being processed. Retry to fetch the result.")
-                        .errorCode(ErrorCode.DUPLICATE_TRANSACTION.name())
+                        .message(duplicateKey
+                                ? "A request with this idempotency key is already being processed. Retry to fetch the result."
+                                : "This resource already exists.")
+                        .errorCode((duplicateKey ? ErrorCode.DUPLICATE_TRANSACTION : ErrorCode.CONFLICT).name())
                         .path(request.getRequestURI())
                         .requestId(MDC.get(MdcKeys.REQUEST_ID))
                         .build());
+    }
+
+    /** PostgreSQL SQLSTATE 23505: two concurrent registrations raced past the "already exists" check. */
+    private static boolean isUniqueViolation(Throwable ex) {
+        for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+            if (cause instanceof java.sql.SQLException sql && "23505".equals(sql.getSQLState())) {
+                return true;
+            }
+            if (cause.getCause() == cause) {
+                break;
+            }
+        }
+        return false;
     }
 
     @ExceptionHandler(UsernameNotFoundException.class)
@@ -91,6 +107,24 @@ public class GlobalExceptionHandler {
                         .success(false)
                         .message("Invalid credentials")
                         .errorCode(ErrorCode.UNAUTHORIZED.name())
+                        .path(request.getRequestURI())
+                        .requestId(MDC.get(MdcKeys.REQUEST_ID))
+                        .build());
+    }
+
+    /** A malformed query/path parameter is the caller's mistake: 400, not 500. */
+    @ExceptionHandler({org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
+            org.springframework.web.bind.MissingServletRequestParameterException.class})
+    public ResponseEntity<ApiResponse<Void>> handleBadParameter(Exception ex, HttpServletRequest request) {
+        String name = ex instanceof org.springframework.web.method.annotation.MethodArgumentTypeMismatchException mismatch
+                ? mismatch.getName()
+                : ((org.springframework.web.bind.MissingServletRequestParameterException) ex).getParameterName();
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.<Void>builder()
+                        .success(false)
+                        .message("Invalid or missing parameter: " + name)
+                        .errorCode(ErrorCode.VALIDATION_ERROR.name())
                         .path(request.getRequestURI())
                         .requestId(MDC.get(MdcKeys.REQUEST_ID))
                         .build());

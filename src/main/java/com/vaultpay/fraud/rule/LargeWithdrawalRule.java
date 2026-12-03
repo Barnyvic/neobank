@@ -22,7 +22,7 @@ public class LargeWithdrawalRule implements FraudRule {
             return Optional.empty();
         }
 
-        if (context.amount().compareTo(properties.getLargeWithdrawalReviewThreshold()) > 0) {
+        if (properties.toBase(context.amount(), context.currency()).compareTo(properties.getLargeWithdrawalReviewThreshold()) > 0) {
             return Optional.of(new FraudRuleResult(
                     FraudRuleType.LARGE_WITHDRAWAL,
                     FraudSeverity.REVIEW,

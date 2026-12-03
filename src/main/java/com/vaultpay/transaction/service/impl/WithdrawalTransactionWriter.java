@@ -226,6 +226,17 @@ public class WithdrawalTransactionWriter {
                 "Withdrawal settled via Paystack: " + reference);
     }
 
+    /**
+     * True when a queued retry should be dropped because the withdrawal is no longer waiting for one
+     * (for example the gateway already reported it successful, or it was refunded).
+     */
+    @Transactional(readOnly = true)
+    public boolean isRetryNoLongerNeeded(String reference) {
+        return transactionRepository.findByReference(reference)
+                .map(transaction -> transaction.getStatus() != TransactionStatus.EXTERNAL_FAILED)
+                .orElse(true);
+    }
+
     @Transactional(readOnly = true)
     public TransactionResponse loadResponse(String reference) {
         return transactionRepository.findByReference(reference)
