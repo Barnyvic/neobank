@@ -22,11 +22,44 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
 
     Optional<Transaction> findByIdempotencyKey(String idempotencyKey);
 
+    /** Oldest-first transactions of a type that have sat in one of the given states since before the cut-off. */
+    java.util.List<Transaction> findByTransactionTypeAndStatusInAndUpdatedAtBeforeOrderByUpdatedAtAsc(
+            TransactionType transactionType,
+            Collection<TransactionStatus> statuses,
+            LocalDateTime before,
+            Pageable pageable);
+
     Page<Transaction> findBySourceWalletIdOrDestWalletIdOrderByCreatedAtDesc(
             Long sourceWalletId, Long destWalletId, Pageable pageable);
 
     Page<Transaction> findBySourceWalletIdAndStatusOrderByCreatedAtDesc(
             Long walletId, TransactionStatus status, Pageable pageable);
+
+    /** Outbound totals grouped by currency; each row is {@code [currency, total]}. */
+    @Query("""
+            SELECT t.currency, COALESCE(SUM(t.amount), 0) FROM Transaction t
+            WHERE t.sourceWallet.user.id = :userId
+            AND t.transactionType IN :types
+            AND t.status IN :statuses
+            AND t.createdAt >= :since
+            GROUP BY t.currency
+            """)
+    java.util.List<Object[]> sumOutboundAmountByCurrencySince(
+            @Param("userId") Long userId,
+            @Param("since") LocalDateTime since,
+            @Param("types") Collection<TransactionType> types,
+            @Param("statuses") Collection<TransactionStatus> statuses);
+
+    default java.util.List<Object[]> sumOutboundAmountByCurrencySince(Long userId, LocalDateTime since) {
+        return sumOutboundAmountByCurrencySince(
+                userId,
+                since,
+                java.util.List.of(TransactionType.TRANSFER, TransactionType.WITHDRAWAL),
+                java.util.List.of(
+                        TransactionStatus.COMPLETED,
+                        TransactionStatus.PROCESSING,
+                        TransactionStatus.PENDING_EXTERNAL));
+    }
 
     @Query("""
             SELECT COALESCE(SUM(t.amount), 0) FROM Transaction t

@@ -109,6 +109,12 @@ app:
     max-transactions-per-day: 50
     new-recipient-review-threshold: 500000
     large-withdrawal-review-threshold: 1000000
+    # Value of one unit of each currency in NGN; every limit above is expressed in NGN.
+    rates-to-base:
+      NGN: 1
+      USD: 1500
+      GBP: 1900
+      EUR: 1600
 
   withdrawal-retry:
     enabled: true
@@ -116,6 +122,14 @@ app:
     base-delay-ms: 2000
     max-retries: 3
     batch-size: 10
+    # Safety net for withdrawals whose retry job was lost or whose webhook never arrived:
+    # ask Paystack what happened and settle or refund accordingly.
+    reconcile-enabled: true
+    reconcile-interval-ms: 60000
+    stuck-after-minutes: 15
+    processing-stuck-after-minutes: 120
+    reconcile-batch-size: 50
+    recheck-after-minutes: 10
 
   swagger:
     enabled: ${SWAGGER_ENABLED:true}

@@ -63,6 +63,9 @@ class UserServiceTest {
     private PasswordEncoder passwordEncoder;
 
     @Mock
+    private com.vaultpay.auth.service.LoginAttemptService loginAttemptService;
+
+    @Mock
     private PinAttemptService pinAttemptService;
 
     @Mock
@@ -267,6 +270,53 @@ class UserServiceTest {
         }
 
         @Test
+        @DisplayName("a wrong password counts towards the shared login lockout")
+        void wrongPasswordRecordsFailure() {
+            User user = defaultUser();
+            when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+            when(loginAttemptService.isLocked(user.getEmail())).thenReturn(false);
+            when(passwordEncoder.matches("nope", user.getPasswordHash())).thenReturn(false);
+
+            assertThatThrownBy(() -> userService.setTransactionPin(
+                    USER_ID, new SetTransactionPinRequest("1234", "1234", "nope")))
+                    .isInstanceOf(com.vaultpay.common.exception.UnauthorizedException.class);
+
+            verify(loginAttemptService).recordFailure(user.getEmail());
+            verify(loginAttemptService, never()).recordSuccess(any());
+        }
+
+        @Test
+        @DisplayName("once locked out, even the correct password is refused (429) and is not even checked")
+        void lockedOutIsRefused() {
+            User user = defaultUser();
+            when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+            when(loginAttemptService.isLocked(user.getEmail())).thenReturn(true);
+
+            assertThatThrownBy(() -> userService.setTransactionPin(
+                    USER_ID, new SetTransactionPinRequest("1234", "1234", "Secret123!")))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("Too many failed password attempts");
+
+            verify(passwordEncoder, never()).matches(any(), any());
+            verify(userRepository, never()).save(any());
+            verify(loginAttemptService, never()).recordFailure(any());
+        }
+
+        @Test
+        @DisplayName("the right password clears the failure counter")
+        void correctPasswordClearsCounter() {
+            User user = defaultUser();
+            when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+            when(userRepository.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
+            when(passwordEncoder.matches("Secret123!", user.getPasswordHash())).thenReturn(true);
+            when(passwordEncoder.encode("1234")).thenReturn("encoded-pin");
+
+            userService.setTransactionPin(USER_ID, new SetTransactionPinRequest("1234", "1234", "Secret123!"));
+
+            verify(loginAttemptService).recordSuccess(user.getEmail());
+        }
+
+        @Test
         @DisplayName("should throw BusinessException when pin and confirm do not match")
         void shouldThrowWhenPinMismatch() {
             SetTransactionPinRequest request = new SetTransactionPinRequest("1234", "5678", "Secret123!");
@@ -412,6 +462,34 @@ class UserServiceTest {
                     com.vaultpay.common.audit.AuditAction.ACCOUNT_CLOSED,
                     USER_ID,
                     java.util.Map.of("walletCount", 1));
+        }
+
+        @Test
+        @DisplayName("closing an account shares the password lockout: a locked-out user cannot guess here either")
+        void closeAccountIsLockedOut() {
+            User user = defaultUser();
+            when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+            when(loginAttemptService.isLocked(user.getEmail())).thenReturn(true);
+
+            assertThatThrownBy(() -> userService.closeAccount(USER_ID, new CloseAccountRequest("password")))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("Too many failed password attempts");
+
+            verify(passwordEncoder, never()).matches(any(), any());
+            assertThat(user.getStatus()).isNotEqualTo(UserStatus.CLOSED);
+        }
+
+        @Test
+        @DisplayName("a wrong password when closing an account is recorded as a failed attempt")
+        void closeAccountWrongPasswordRecorded() {
+            User user = defaultUser();
+            when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+            when(passwordEncoder.matches("bad", user.getPasswordHash())).thenReturn(false);
+
+            assertThatThrownBy(() -> userService.closeAccount(USER_ID, new CloseAccountRequest("bad")))
+                    .isInstanceOf(com.vaultpay.common.exception.UnauthorizedException.class);
+
+            verify(loginAttemptService).recordFailure(user.getEmail());
         }
 
         @Test

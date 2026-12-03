@@ -135,6 +135,27 @@ public class PaystackServiceImpl implements PaystackService {
         }
     }
 
+    @Override
+    public java.util.Optional<VerifyTransferResponse> verifyTransfer(String reference) {
+        String url = paystackConfig.getBaseUrl() + "/transfer/verify/" + reference;
+        try {
+            ResponseEntity<VerifyTransferResponse> response = restTemplate.exchange(
+                    url, HttpMethod.GET, new HttpEntity<Void>(buildHeaders()), VerifyTransferResponse.class);
+            VerifyTransferResponse body = response.getBody();
+            if (body == null || body.getData() == null || body.getData().getStatus() == null) {
+                throw new BusinessException("Unreadable transfer verification response.", HttpStatus.BAD_GATEWAY);
+            }
+            return java.util.Optional.of(body);
+        } catch (org.springframework.web.client.HttpClientErrorException.NotFound e) {
+            return java.util.Optional.empty();
+        } catch (BusinessException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("Paystack verify transfer failed: ref={}, error={}", reference, e.getMessage());
+            throw new BusinessException("Transfer verification failed. Please try again.", HttpStatus.SERVICE_UNAVAILABLE);
+        }
+    }
+
     private HttpHeaders buildHeaders() {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);

@@ -10,6 +10,7 @@ import com.vaultpay.common.exception.ErrorCode;
 import com.vaultpay.common.exception.ResourceNotFoundException;
 import com.vaultpay.common.exception.UnauthorizedException;
 import com.vaultpay.ledger.service.LedgerBalanceService;
+import com.vaultpay.auth.service.LoginAttemptService;
 import com.vaultpay.user.dto.request.CloseAccountRequest;
 import com.vaultpay.user.dto.request.SetTransactionPinRequest;
 import com.vaultpay.user.dto.request.UpdateProfileRequest;
@@ -44,6 +45,7 @@ public class UserServiceImpl implements UserService {
     private final RefreshTokenStore refreshTokenStore;
     private final LedgerBalanceService ledgerBalanceService;
     private final AuditService auditService;
+    private final LoginAttemptService loginAttemptService;
 
     @Override
     public UserResponse getUserById(Long userId) {
@@ -101,9 +103,7 @@ public class UserServiceImpl implements UserService {
 
         // Changing the PIN is as sensitive as the PIN itself: a stolen access token alone must not be
         // enough to replace it and then move money.
-        if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
-            throw new UnauthorizedException("Invalid password");
-        }
+        requireCurrentPassword(user, request.currentPassword());
         user.setTransactionPin(passwordEncoder.encode(request.pin()));
         userRepository.save(user);
         auditService.record(
@@ -142,6 +142,25 @@ public class UserServiceImpl implements UserService {
         return matches;
     }
 
+    /**
+     * Checks the account password for a sensitive action, sharing the login lockout so these
+     * endpoints cannot be used to guess the password around the login rate limit.
+     */
+    private void requireCurrentPassword(User user, String password) {
+        String email = user.getEmail();
+        if (loginAttemptService.isLocked(email)) {
+            throw new BusinessException(
+                    "Too many failed password attempts. Please try again later.",
+                    HttpStatus.TOO_MANY_REQUESTS,
+                    ErrorCode.ACCOUNT_LOCKED);
+        }
+        if (!passwordEncoder.matches(password, user.getPasswordHash())) {
+            loginAttemptService.recordFailure(email);
+            throw new UnauthorizedException("Invalid password");
+        }
+        loginAttemptService.recordSuccess(email);
+    }
+
     @Override
     @Transactional
     public void closeAccount(Long userId, CloseAccountRequest request) {
@@ -152,9 +171,7 @@ public class UserServiceImpl implements UserService {
             throw new BusinessException("Account is already closed", HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST);
         }
 
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
-            throw new UnauthorizedException("Invalid password");
-        }
+        requireCurrentPassword(user, request.password());
 
         List<Wallet> wallets = walletRepository.findByUserId(userId);
         for (Wallet wallet : wallets) {

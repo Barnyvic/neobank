@@ -19,6 +19,12 @@ public interface PaystackService {
     TransferRecipientResponse createTransferRecipient(
             String bankCode, String accountNumber, String name);
 
+    /**
+     * Looks up a payout by our reference. Empty means the gateway has no such transfer (it was never
+     * created); a thrown exception means the lookup itself failed and nothing can be concluded.
+     */
+    java.util.Optional<com.vaultpay.paystack.dto.VerifyTransferResponse> verifyTransfer(String reference);
+
     InitiateTransferResponse initiateTransfer(
             String recipientCode, BigDecimal amount, String reference, String reason, String currency);
 }
