@@ -39,8 +39,13 @@ import static com.vaultpay.common.util.ReferenceGenerator.generate;
 @RequiredArgsConstructor
 public class RefundServiceImpl implements RefundService {
 
-    private static final Set<TransactionStatus> REVERSIBLE_STATUSES =
-            Set.of(TransactionStatus.EXTERNAL_FAILED, TransactionStatus.FAILED, TransactionStatus.PENDING_EXTERNAL);
+    // PROCESSING must be reversible: a payout that fails after being picked up by the gateway is
+    // exactly the case where the customer has to get their money back.
+    private static final Set<TransactionStatus> REVERSIBLE_STATUSES = Set.of(
+            TransactionStatus.EXTERNAL_FAILED,
+            TransactionStatus.FAILED,
+            TransactionStatus.PENDING_EXTERNAL,
+            TransactionStatus.PROCESSING);
 
     private final TransactionRepository transactionRepository;
     private final WalletRepository walletRepository;
@@ -61,7 +66,12 @@ public class RefundServiceImpl implements RefundService {
             return TransactionResponse.from(original);
         }
 
-        if (!REVERSIBLE_STATUSES.contains(original.getStatus())) {
+        // The gateway can reverse a payout it already reported as successful (transfer.reversed).
+        // The ledger has settled it out of the suspense account, so undo that settlement first.
+        boolean settledWithdrawal = original.getStatus() == TransactionStatus.COMPLETED
+                && original.getTransactionType() == TransactionType.WITHDRAWAL;
+
+        if (!settledWithdrawal && !REVERSIBLE_STATUSES.contains(original.getStatus())) {
             throw new BusinessException(
                     "Transaction cannot be reversed (status=" + original.getStatus() + ")",
                     HttpStatus.CONFLICT, ErrorCode.REVERSAL_FAILED);
@@ -79,6 +89,15 @@ public class RefundServiceImpl implements RefundService {
 
         String reversalRef = generate("REV");
         String description = "Reversal of " + original.getReference();
+
+        if (settledWithdrawal) {
+            LedgerAccount paystackAccount = ledgerService.getOrCreateSystemAccount(
+                    TransactionConstants.PAYSTACK_SYSTEM_ACCOUNT);
+            ledgerService.createWithdrawalUnsettleEntry(
+                    withdrawalSuspense, paystackAccount, original.getAmount(),
+                    original.getReference() + "-UNSTL",
+                    "Settlement undone, payout reversed by gateway: " + original.getReference());
+        }
 
         JournalEntry journal = ledgerService.createWithdrawalReleaseEntry(
                 withdrawalSuspense, userAccount, original.getAmount(), reversalRef, description);

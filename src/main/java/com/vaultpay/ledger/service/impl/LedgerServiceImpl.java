@@ -19,6 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
 import static com.vaultpay.common.util.MoneyUtil.scale;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 
 @Slf4j
@@ -36,7 +39,12 @@ public class LedgerServiceImpl implements LedgerService {
 
         JournalEntry saved = journalEntryRepository.save(journalEntry);
 
-        for (LedgerEntry entry : saved.getEntries()) {
+        // Lock accounts in ascending id order so concurrent postings that touch the same pair of
+        // accounts in opposite directions (A->B and B->A) cannot deadlock.
+        List<LedgerEntry> lockOrder = new ArrayList<>(saved.getEntries());
+        lockOrder.sort(Comparator.comparing(entry -> entry.getLedgerAccount().getId()));
+
+        for (LedgerEntry entry : lockOrder) {
             LedgerAccount account = ledgerAccountRepository.findByIdWithLock(entry.getLedgerAccount().getId())
                     .orElseThrow(() -> new BusinessException(
                             "Ledger account not found: " + entry.getLedgerAccount().getId(),
@@ -209,6 +217,32 @@ public class LedgerServiceImpl implements LedgerService {
 
     @Override
     @Transactional
+    public JournalEntry createWithdrawalUnsettleEntry(
+            LedgerAccount withdrawalSuspenseAccount, LedgerAccount paystackLiabilityAccount,
+            BigDecimal amount, String reference, String description) {
+
+        JournalEntry journal = JournalEntry.builder()
+                .reference(reference)
+                .description(description)
+                .build();
+
+        journal.addEntry(LedgerEntry.builder()
+                .ledgerAccount(paystackLiabilityAccount)
+                .entryType(EntryType.DEBIT)
+                .amount(amount)
+                .build());
+
+        journal.addEntry(LedgerEntry.builder()
+                .ledgerAccount(withdrawalSuspenseAccount)
+                .entryType(EntryType.CREDIT)
+                .amount(amount)
+                .build());
+
+        return postJournalEntry(journal);
+    }
+
+    @Override
+    @Transactional
     public LedgerAccount getOrCreateSystemAccount(String accountName) {
         Optional<LedgerAccount> existing = ledgerAccountRepository
                 .findByAccountNameAndAccountType(accountName, AccountType.LIABILITY);
@@ -236,6 +270,9 @@ public class LedgerServiceImpl implements LedgerService {
         BigDecimal totalCredits = BigDecimal.ZERO;
 
         for (LedgerEntry entry : journalEntry.getEntries()) {
+            if (entry.getAmount() == null || entry.getAmount().signum() <= 0) {
+                throw new BusinessException("Journal entry amounts must be positive", HttpStatus.INTERNAL_SERVER_ERROR);
+            }
             if (entry.getEntryType() == EntryType.DEBIT) {
                 totalDebits = totalDebits.add(entry.getAmount());
             } else {

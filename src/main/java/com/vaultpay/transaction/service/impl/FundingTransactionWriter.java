@@ -22,6 +22,7 @@ import java.math.BigDecimal;
 import java.util.Map;
 import java.util.Optional;
 
+import static com.vaultpay.common.util.MoneyUtil.scale;
 import static com.vaultpay.common.util.ReferenceGenerator.generate;
 
 @Service
@@ -59,12 +60,13 @@ public class FundingTransactionWriter {
         fraudDetectionService.evaluateOrThrow(FraudCheckContext.forDeposit(
                 userId, wallet.getId(), request.amount(), wallet.getCurrency().name()));
 
+        BigDecimal amount = scale(request.amount());
         String reference = generate("FND");
         Transaction transaction = Transaction.builder()
                 .reference(reference)
                 .transactionType(TransactionType.DEPOSIT)
                 .status(TransactionStatus.PENDING)
-                .amount(request.amount())
+                .amount(amount)
                 .currency(wallet.getCurrency().name())
                 .description("Wallet funding via Paystack")
                 .destWallet(wallet)
@@ -79,10 +81,10 @@ public class FundingTransactionWriter {
                 userId,
                 Map.of(
                         "reference", reference,
-                        "amount", request.amount().toPlainString(),
+                        "amount", amount.toPlainString(),
                         "walletId", wallet.getId()));
 
-        BigDecimal amountInKobo = request.amount().multiply(BigDecimal.valueOf(100));
+        BigDecimal amountInKobo = amount.multiply(BigDecimal.valueOf(100));
         return new PendingFunding(transaction, wallet.getUser().getEmail(), amountInKobo, wallet.getCurrency().name());
     }
 

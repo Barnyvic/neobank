@@ -1,5 +1,9 @@
 version: '3.9'
 
+# Datastores are published on loopback only (127.0.0.1) and Redis requires a password, so a
+# `docker-compose up` on a shared or cloud host does not expose them to the network.
+# Override DB_PASSWORD / REDIS_PASSWORD in .env for anything beyond local development.
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -7,9 +11,9 @@ services:
     environment:
       POSTGRES_DB: vaultpay
       POSTGRES_USER: vaultpay
-      POSTGRES_PASSWORD: vaultpay
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-vaultpay}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -21,13 +25,15 @@ services:
   redis:
     image: redis:7-alpine
     container_name: vaultpay-redis
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-vaultpay-redis}
     ports:
-      - "6379:6379"
-    command: ["redis-server", "--appendonly", "yes"]
+      - "127.0.0.1:6379:6379"
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
     volumes:
       - redisdata:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -44,9 +50,10 @@ services:
       SPRING_PROFILES_ACTIVE: dev
       DB_URL: jdbc:postgresql://postgres:5432/vaultpay
       DB_USERNAME: vaultpay
-      DB_PASSWORD: vaultpay
+      DB_PASSWORD: ${DB_PASSWORD:-vaultpay}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-vaultpay-redis}
       JWT_PRIVATE_KEY_LOCATION: ${JWT_PRIVATE_KEY_LOCATION:-file:./jwt-keys/private.pem}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
       PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-sk_test_xxxxx}

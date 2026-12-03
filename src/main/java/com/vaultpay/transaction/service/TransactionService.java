@@ -15,6 +15,9 @@ public interface TransactionService {
 
     TransactionResponse completeFunding(String reference, String paystackReference);
 
+    TransactionResponse completeFunding(String reference, String paystackReference,
+                                        java.math.BigDecimal paidAmountMinor, String paidCurrency);
+
     TransactionResponse withdraw(Long userId, WithdrawRequest request);
 
     TransactionResponse getTransaction(String reference, Long userId);

@@ -2,6 +2,8 @@ package com.vaultpay.paystack.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.vaultpay.common.exception.BusinessException;
+import com.vaultpay.common.exception.ResourceNotFoundException;
 import com.vaultpay.paystack.service.PaystackService;
 import com.vaultpay.transaction.service.RefundService;
 import com.vaultpay.transaction.service.TransactionService;
@@ -11,6 +13,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.math.BigDecimal;
 
 @Slf4j
 @RestController
@@ -45,7 +49,9 @@ public class PaystackWebhookController {
                 case "charge.success" -> {
                     String paystackRef = data.path("id").asText();
                     log.info("Processing charge.success: ref={}", reference);
-                    transactionService.completeFunding(reference, paystackRef);
+                    BigDecimal paidAmount = data.hasNonNull("amount") ? data.path("amount").decimalValue() : null;
+                    String paidCurrency = data.hasNonNull("currency") ? data.path("currency").asText() : null;
+                    transactionService.completeFunding(reference, paystackRef, paidAmount, paidCurrency);
                 }
                 case "charge.failed" -> {
                     log.info("Processing charge.failed: ref={}", reference);
@@ -61,7 +67,20 @@ public class PaystackWebhookController {
                 }
                 default -> log.debug("Ignoring unhandled Paystack event: {}", event);
             }
+        } catch (ResourceNotFoundException e) {
+            // A reference we never issued (or already purged). Retrying will never help, so acknowledge
+            // it; otherwise Paystack redelivers the same event for days.
+            log.warn("Paystack webhook for unknown resource, acknowledging: {}", e.getMessage());
+        } catch (BusinessException e) {
+            if (e.getStatus().is5xxServerError()) {
+                // Internal inconsistency (e.g. missing ledger account): do not drop the event.
+                log.error("Error processing Paystack webhook", e);
+                return ResponseEntity.internalServerError().body("Processing error");
+            }
+            // Deterministic domain rejection (e.g. amount mismatch, non-reversible state): not retryable.
+            log.error("Paystack webhook rejected by business rule, acknowledging: {}", e.getMessage());
         } catch (Exception e) {
+            // Unexpected/transient failure: ask Paystack to retry.
             log.error("Error processing Paystack webhook", e);
             return ResponseEntity.internalServerError().body("Processing error");
         }

@@ -70,7 +70,15 @@ class JwtServiceTest {
 
             assertThat(payloadJson).doesNotContain("user@");
             assertThat(payloadJson).doesNotContain("\"sub\"");
-            assertThat(payloadJson).doesNotContain(String.valueOf(USER_ID));
+            // Compare claim values, not raw text: the random jti (a UUID) can legitimately contain
+            // the digits of the user id, which made this assertion flaky.
+            try {
+                var claims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(payloadJson);
+                claims.fields().forEachRemaining(entry ->
+                        assertThat(entry.getValue().asText()).isNotEqualTo(String.valueOf(USER_ID)));
+            } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+                throw new AssertionError(e);
+            }
             assertThat(payloadJson).doesNotContain("ROLE_");
             assertThat(payloadJson).contains("\"type\":\"access\"");
             assertThat(payloadJson).contains("\"jti\":");

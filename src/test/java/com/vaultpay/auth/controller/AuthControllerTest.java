@@ -47,6 +47,17 @@ class AuthControllerTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    /**
+     * Request DTOs mark secrets (password, PIN) as write-only so they are never serialised in
+     * responses. A normal mapper therefore drops them when the test builds a request body, which
+     * made every such request fail validation with 400. Serialise with annotations disabled.
+     */
+    private String requestJson(Object request) throws com.fasterxml.jackson.core.JsonProcessingException {
+        return objectMapper.copy()
+                .disable(com.fasterxml.jackson.databind.MapperFeature.USE_ANNOTATIONS)
+                .writeValueAsString(request);
+    }
+
     @MockBean
     private AuthService authService;
 
@@ -57,7 +68,19 @@ class AuthControllerTest {
     private TokenBlacklistService tokenBlacklistService;
 
     @MockBean
-    private UserDetailsService userDetailsService;
+    private com.vaultpay.auth.security.CustomUserDetailsService userDetailsService;
+
+    @MockBean
+    private com.vaultpay.auth.service.AccessTokenStore accessTokenStore;
+
+    @MockBean
+    private com.vaultpay.common.audit.AuditService auditService;
+
+    @MockBean
+    private com.vaultpay.common.audit.AuditRequestContext auditRequestContext;
+
+    @MockBean
+    private com.vaultpay.common.ratelimit.ClientIdentityResolver clientIdentityResolver;
 
 
     private static final String EMAIL = "user@example.com";
@@ -87,7 +110,7 @@ class AuthControllerTest {
 
             mockMvc.perform(post("/api/v1/auth/register")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(request)))
+                            .content(requestJson(request)))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.success").value(true))
                     .andExpect(jsonPath("$.message").value("User registered successfully"))
@@ -109,7 +132,7 @@ class AuthControllerTest {
 
             mockMvc.perform(post("/api/v1/auth/register")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(request)))
+                            .content(requestJson(request)))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.success").value(false));
         }
@@ -144,7 +167,7 @@ class AuthControllerTest {
 
             mockMvc.perform(post("/api/v1/auth/login")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(request)))
+                            .content(requestJson(request)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.success").value(true))
                     .andExpect(jsonPath("$.data.accessToken").value(ACCESS_TOKEN));
@@ -161,7 +184,7 @@ class AuthControllerTest {
 
             mockMvc.perform(post("/api/v1/auth/login")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(request)))
+                            .content(requestJson(request)))
                     .andExpect(status().isUnauthorized());
         }
     }
@@ -184,7 +207,7 @@ class AuthControllerTest {
 
             mockMvc.perform(post("/api/v1/auth/refresh")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(request)))
+                            .content(requestJson(request)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.accessToken").value("new-access"))
                     .andExpect(jsonPath("$.data.refreshToken").value("new-refresh"));
@@ -201,7 +224,7 @@ class AuthControllerTest {
 
             mockMvc.perform(post("/api/v1/auth/refresh")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(request)))
+                            .content(requestJson(request)))
                     .andExpect(status().isUnauthorized());
         }
     }
@@ -218,7 +241,7 @@ class AuthControllerTest {
             mockMvc.perform(post("/api/v1/auth/logout")
                             .header("Authorization", "Bearer " + ACCESS_TOKEN)
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(request)))
+                            .content(requestJson(request)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.success").value(true))
                     .andExpect(jsonPath("$.message").value("Logged out successfully"));
@@ -233,7 +256,7 @@ class AuthControllerTest {
 
             mockMvc.perform(post("/api/v1/auth/logout")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(request)))
+                            .content(requestJson(request)))
                     .andExpect(status().isOk());
 
             verify(authService).logout(null, REFRESH_TOKEN);

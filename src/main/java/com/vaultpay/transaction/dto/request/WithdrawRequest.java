@@ -12,6 +12,7 @@ public record WithdrawRequest(
         Long walletId,
 
         @NotNull(message = "Amount is required")
+        @Digits(integer = 15, fraction = 2, message = "Amount must have at most 2 decimal places")
         @DecimalMin(value = "100.00", message = "Minimum withdrawal amount is 100.00")
         BigDecimal amount,
 
