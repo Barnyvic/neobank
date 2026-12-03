@@ -6,10 +6,11 @@ RUN mvn dependency:go-offline -B
 COPY src ./src
 RUN mvn clean package -DskipTests -B
 
-FROM eclipse-temurin:17-jre-alpine
+# Not the -alpine tag: it has no linux/arm64 manifest, so the image could not be built on Apple Silicon.
+FROM eclipse-temurin:17-jre
 WORKDIR /app
 
-RUN addgroup -S vaultpay && adduser -S vaultpay -G vaultpay
+RUN groupadd --system vaultpay && useradd --system --gid vaultpay --no-create-home vaultpay
 USER vaultpay
 
 COPY --from=build /app/target/*.jar app.jar

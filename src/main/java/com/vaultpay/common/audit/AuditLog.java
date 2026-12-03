@@ -30,9 +30,11 @@ public class AuditLog {
     @Column(name = "performed_by")
     private Long performedBy;
 
+    @org.hibernate.annotations.ColumnTransformer(write = "?::jsonb")
     @Column(name = "old_value", columnDefinition = "jsonb")
     private String oldValue;
 
+    @org.hibernate.annotations.ColumnTransformer(write = "?::jsonb")
     @Column(name = "new_value", columnDefinition = "jsonb")
     private String newValue;
 

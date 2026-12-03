@@ -1,8 +1,10 @@
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5432/vaultpay
-    username: vaultpay
-    password: vaultpay
+    # Keep honouring DB_URL & co: hard-coding localhost here overrode the values docker-compose
+    # passes in, so the containerised app (profile "dev") tried to reach Postgres on itself.
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/vaultpay}
+    username: ${DB_USERNAME:vaultpay}
+    password: ${DB_PASSWORD:vaultpay}
 
   jpa:
     show-sql: true

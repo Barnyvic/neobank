@@ -112,6 +112,24 @@ public class GlobalExceptionHandler {
                         .build());
     }
 
+    /** A malformed query/path parameter is the caller's mistake: 400, not 500. */
+    @ExceptionHandler({org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
+            org.springframework.web.bind.MissingServletRequestParameterException.class})
+    public ResponseEntity<ApiResponse<Void>> handleBadParameter(Exception ex, HttpServletRequest request) {
+        String name = ex instanceof org.springframework.web.method.annotation.MethodArgumentTypeMismatchException mismatch
+                ? mismatch.getName()
+                : ((org.springframework.web.bind.MissingServletRequestParameterException) ex).getParameterName();
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.<Void>builder()
+                        .success(false)
+                        .message("Invalid or missing parameter: " + name)
+                        .errorCode(ErrorCode.VALIDATION_ERROR.name())
+                        .path(request.getRequestURI())
+                        .requestId(MDC.get(MdcKeys.REQUEST_ID))
+                        .build());
+    }
+
     @ExceptionHandler(DisabledException.class)
     public ResponseEntity<ApiResponse<Void>> handleDisabledException(
             DisabledException ex, HttpServletRequest request) {

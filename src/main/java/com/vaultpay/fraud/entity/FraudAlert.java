@@ -64,6 +64,7 @@ public class FraudAlert extends Auditable {
     @Column(nullable = false, length = 500)
     private String message;
 
+    @org.hibernate.annotations.ColumnTransformer(write = "?::jsonb")
     @Column(columnDefinition = "jsonb")
     private String metadata;
 
