@@ -15,5 +15,9 @@ public record SetTransactionPinRequest(
         @Pattern(regexp = "^\\d{4,6}$", message = "PIN must be 4-6 digits")
         @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
         @Schema(accessMode = Schema.AccessMode.WRITE_ONLY)
-        String confirmPin
+        String confirmPin,
+        @NotBlank(message = "Current password is required")
+        @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+        @Schema(accessMode = Schema.AccessMode.WRITE_ONLY)
+        String currentPassword
 ) {}

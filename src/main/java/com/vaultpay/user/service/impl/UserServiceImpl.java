@@ -98,6 +98,12 @@ public class UserServiceImpl implements UserService {
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", userId));
+
+        // Changing the PIN is as sensitive as the PIN itself: a stolen access token alone must not be
+        // enough to replace it and then move money.
+        if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+            throw new UnauthorizedException("Invalid password");
+        }
         user.setTransactionPin(passwordEncoder.encode(request.pin()));
         userRepository.save(user);
         auditService.record(
@@ -158,6 +164,12 @@ public class UserServiceImpl implements UserService {
                         "All wallet balances must be zero before closing your account",
                         HttpStatus.BAD_REQUEST,
                         ErrorCode.BAD_REQUEST);
+            }
+            if (walletRepository.hasInFlightOutbound(wallet.getId())) {
+                throw new BusinessException(
+                        "You have a withdrawal in progress. Wait for it to finish before closing your account",
+                        HttpStatus.CONFLICT,
+                        ErrorCode.TRANSACTION_IN_PROGRESS);
             }
         }
 

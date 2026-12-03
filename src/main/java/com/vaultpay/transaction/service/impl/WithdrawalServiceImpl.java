@@ -32,8 +32,11 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class WithdrawalServiceImpl implements WithdrawalService {
 
+    // EXTERNAL_FAILED is completable on purpose: when the gateway call timed out but the payout went
+    // through, our retry would be rejected as a duplicate reference and we would auto-refund a
+    // withdrawal that was in fact paid. transfer.success must win over that local guess.
     private static final Set<TransactionStatus> COMPLETABLE_WITHDRAWAL_STATUSES =
-            Set.of(TransactionStatus.PROCESSING, TransactionStatus.PENDING_EXTERNAL);
+            Set.of(TransactionStatus.PROCESSING, TransactionStatus.PENDING_EXTERNAL, TransactionStatus.EXTERNAL_FAILED);
 
     private final TransactionRepository transactionRepository;
     private final UserService userService;

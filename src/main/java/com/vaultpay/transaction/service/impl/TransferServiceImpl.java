@@ -101,6 +101,7 @@ public class TransferServiceImpl implements TransferService {
         }
 
         if (!lockService.acquireLock(userId, sourceWallet.getId())) {
+            throttleService.release(userId, request.amount(), request.recipientWalletNumber());
             throw new BusinessException(
                     "A transaction is already in progress for this wallet. Please wait.",
                     HttpStatus.CONFLICT, ErrorCode.TRANSACTION_IN_PROGRESS);
@@ -157,6 +158,11 @@ public class TransferServiceImpl implements TransferService {
                     lockedSource.getWalletNumber(), destWallet.getWalletNumber());
 
             return TransactionResponse.from(transaction);
+        } catch (RuntimeException e) {
+            // The transfer did not happen (e.g. insufficient funds): let the user retry immediately
+            // instead of waiting out the duplicate-protection window.
+            throttleService.release(userId, request.amount(), request.recipientWalletNumber());
+            throw e;
         } finally {
             lockService.releaseLock(userId, sourceWallet.getId());
         }

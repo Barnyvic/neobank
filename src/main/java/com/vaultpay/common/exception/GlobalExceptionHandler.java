@@ -51,7 +51,8 @@ public class GlobalExceptionHandler {
             DataIntegrityViolationException ex, HttpServletRequest request) {
         String detail = String.valueOf(ex.getMostSpecificCause().getMessage());
         boolean duplicateKey = detail.contains("idempotency_key") || detail.contains("transactions_reference_key");
-        if (!duplicateKey) {
+        boolean uniqueViolation = duplicateKey || isUniqueViolation(ex);
+        if (!uniqueViolation) {
             return handleGenericException(ex, request);
         }
         log.warn("Duplicate idempotency key rejected at the database: {}", request.getRequestURI());
@@ -59,11 +60,26 @@ public class GlobalExceptionHandler {
                 .status(HttpStatus.CONFLICT)
                 .body(ApiResponse.<Void>builder()
                         .success(false)
-                        .message("A request with this idempotency key is already being processed. Retry to fetch the result.")
-                        .errorCode(ErrorCode.DUPLICATE_TRANSACTION.name())
+                        .message(duplicateKey
+                                ? "A request with this idempotency key is already being processed. Retry to fetch the result."
+                                : "This resource already exists.")
+                        .errorCode((duplicateKey ? ErrorCode.DUPLICATE_TRANSACTION : ErrorCode.CONFLICT).name())
                         .path(request.getRequestURI())
                         .requestId(MDC.get(MdcKeys.REQUEST_ID))
                         .build());
+    }
+
+    /** PostgreSQL SQLSTATE 23505: two concurrent registrations raced past the "already exists" check. */
+    private static boolean isUniqueViolation(Throwable ex) {
+        for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+            if (cause instanceof java.sql.SQLException sql && "23505".equals(sql.getSQLState())) {
+                return true;
+            }
+            if (cause.getCause() == cause) {
+                break;
+            }
+        }
+        return false;
     }
 
     @ExceptionHandler(UsernameNotFoundException.class)

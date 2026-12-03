@@ -57,10 +57,17 @@ public class AccountStatementServiceImpl implements AccountStatementService {
                 .orElseThrow(() -> new ResourceNotFoundException("LedgerAccount", walletId.toString()));
 
         List<Transaction> transactions = transactionRepository.findStatementTransactions(walletId, from, to).stream()
-                .filter(txn -> STATEMENT_STATUSES.contains(txn.getStatus()))
+                .filter(StatementTransactionFilter::affectsBalance)
                 .toList();
 
-        BigDecimal closingBalance = scale(ledgerAccount.getBalance());
+        // The ledger balance is "now". The statement closes at `to`, so take back anything that
+        // happened after the period ended; otherwise a historical statement shows today's balance.
+        BigDecimal movedAfterPeriod = transactionRepository
+                .findStatementTransactions(walletId, to.plusNanos(1_000), LocalDateTime.now().plusDays(1)).stream()
+                .filter(StatementTransactionFilter::affectsBalance)
+                .map(txn -> signedAmountForWallet(txn, walletId))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal closingBalance = scale(ledgerAccount.getBalance().subtract(movedAfterPeriod));
         BigDecimal netChange = transactions.stream()
                 .map(txn -> signedAmountForWallet(txn, walletId))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -148,6 +155,19 @@ public class AccountStatementServiceImpl implements AccountStatementService {
         }
     }
 
+    /** Which transactions have actually moved money on the ledger. */
+    private static final class StatementTransactionFilter {
+        static boolean affectsBalance(Transaction txn) {
+            if (STATEMENT_STATUSES.contains(txn.getStatus())) {
+                return true;
+            }
+            // A payout that failed at the gateway has still debited the wallet until it is refunded.
+            return txn.getTransactionType() == com.vaultpay.transaction.enums.TransactionType.WITHDRAWAL
+                    && (txn.getStatus() == TransactionStatus.EXTERNAL_FAILED
+                    || txn.getStatus() == TransactionStatus.FAILED);
+        }
+    }
+
     private static BigDecimal signedAmountForWallet(Transaction txn, Long walletId) {
         if (txn.getSourceWallet() != null && walletId.equals(txn.getSourceWallet().getId())) {
             return scale(txn.getAmount().negate());
@@ -158,11 +178,19 @@ public class AccountStatementServiceImpl implements AccountStatementService {
         return BigDecimal.ZERO;
     }
 
-    private static String escapeCsv(String value) {
+    /**
+     * Quotes CSV fields and neutralises spreadsheet formulas. A transfer description is chosen by
+     * the sender, so "=HYPERLINK(...)" in it would otherwise execute in the recipient's Excel when
+     * they open their statement (CSV/formula injection).
+     */
+    static String escapeCsv(String value) {
         if (value == null) {
             return "";
         }
-        if (value.contains(",") || value.contains("\"") || value.contains("\n")) {
+        if (!value.isEmpty() && "=+-@\t\r".indexOf(value.charAt(0)) >= 0) {
+            value = "'" + value;
+        }
+        if (value.contains(",") || value.contains("\"") || value.contains("\n") || value.contains("\r")) {
             return "\"" + value.replace("\"", "\"\"") + "\"";
         }
         return value;

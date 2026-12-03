@@ -148,7 +148,8 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public AuthResponse refreshToken(String refreshToken) {
-        Long userId = refreshTokenStore.getUserId(refreshToken);
+        // Atomic redeem: two concurrent refreshes with the same token cannot both succeed.
+        Long userId = refreshTokenStore.consume(refreshToken);
         if (userId == null) {
             throw new UnauthorizedException("Invalid or expired refresh token");
         }
@@ -156,7 +157,12 @@ public class AuthServiceImpl implements AuthService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new UnauthorizedException("User not found"));
 
-        refreshTokenStore.revoke(refreshToken);
+        // A suspended or closed account must not be able to keep minting tokens.
+        if (user.getStatus() != UserStatus.ACTIVE) {
+            refreshTokenStore.revokeAllForUser(userId);
+            throw new UnauthorizedException("Account is not active");
+        }
+
         String newRefreshToken = refreshTokenStore.createToken(user.getId());
 
         String accessToken = jwtService.generateAccessToken(user.getId());

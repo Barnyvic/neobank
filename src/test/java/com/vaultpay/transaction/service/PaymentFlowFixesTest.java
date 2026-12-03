@@ -202,6 +202,76 @@ class PaymentFlowFixesTest {
         }
 
         @Test
+        @DisplayName("an insufficient-funds failure releases the duplicate-protection window so the user can retry at once")
+        void throttleReleasedWhenTransferFails() {
+            Wallet ngn = wallet(2L, "2222222222", Currency.NGN, USER_ID);
+            Wallet dest = wallet(3L, "9999999999", Currency.NGN, 2L);
+            LedgerAccount poor = buildLedgerAccount(20L, ngn, BigDecimal.valueOf(10));
+            LedgerAccount destLedger = buildLedgerAccount(30L, dest, BigDecimal.ZERO);
+
+            commonStubs(dest);
+            when(walletRepository.findByUserId(USER_ID)).thenReturn(List.of(ngn));
+            when(throttleService.checkAndMark(eq(USER_ID), any(), anyString())).thenReturn(true);
+            when(lockService.acquireLock(USER_ID, 2L)).thenReturn(true);
+            when(walletRepository.findByIdWithLock(2L)).thenReturn(Optional.of(ngn));
+            when(ledgerAccountRepository.findByWalletId(2L)).thenReturn(Optional.of(poor));
+            when(ledgerAccountRepository.findByWalletId(3L)).thenReturn(Optional.of(destLedger));
+
+            assertThatThrownBy(() -> transferService.transfer(USER_ID,
+                    new TransferRequest("9999999999", BigDecimal.valueOf(100), null, "1234", null)))
+                    .isInstanceOf(com.vaultpay.common.exception.InsufficientFundsException.class);
+
+            verify(throttleService).release(eq(USER_ID), any(), eq("9999999999"));
+            verify(lockService).releaseLock(USER_ID, 2L);
+        }
+
+        @Test
+        @DisplayName("losing the wallet lock also releases the duplicate-protection window")
+        void throttleReleasedWhenLockIsBusy() {
+            Wallet ngn = wallet(2L, "2222222222", Currency.NGN, USER_ID);
+            Wallet dest = wallet(3L, "9999999999", Currency.NGN, 2L);
+
+            commonStubs(dest);
+            when(walletRepository.findByUserId(USER_ID)).thenReturn(List.of(ngn));
+            when(throttleService.checkAndMark(eq(USER_ID), any(), anyString())).thenReturn(true);
+            when(lockService.acquireLock(USER_ID, 2L)).thenReturn(false);
+
+            assertThatThrownBy(() -> transferService.transfer(USER_ID,
+                    new TransferRequest("9999999999", BigDecimal.valueOf(100), null, "1234", null)))
+                    .isInstanceOf(BusinessException.class).hasMessageContaining("in progress");
+
+            verify(throttleService).release(eq(USER_ID), any(), eq("9999999999"));
+        }
+
+        @Test
+        @DisplayName("a successful transfer keeps the window (that is the duplicate protection)")
+        void throttleKeptOnSuccess() {
+            Wallet ngn = wallet(2L, "2222222222", Currency.NGN, USER_ID);
+            Wallet dest = wallet(3L, "9999999999", Currency.NGN, 2L);
+            LedgerAccount src = buildLedgerAccount(20L, ngn, BigDecimal.valueOf(5000));
+            LedgerAccount destLedger = buildLedgerAccount(30L, dest, BigDecimal.ZERO);
+
+            commonStubs(dest);
+            when(walletRepository.findByUserId(USER_ID)).thenReturn(List.of(ngn));
+            when(throttleService.checkAndMark(eq(USER_ID), any(), anyString())).thenReturn(true);
+            when(lockService.acquireLock(USER_ID, 2L)).thenReturn(true);
+            when(walletRepository.findByIdWithLock(2L)).thenReturn(Optional.of(ngn));
+            when(ledgerAccountRepository.findByWalletId(2L)).thenReturn(Optional.of(src));
+            when(ledgerAccountRepository.findByWalletId(3L)).thenReturn(Optional.of(destLedger));
+            when(ledgerService.createTransferEntry(any(), any(), any(), anyString(), anyString()))
+                    .thenReturn(JournalEntry.builder().reference("TRF").description("t").build());
+            when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> {
+                Transaction t = inv.getArgument(0);
+                t.setId(1L);
+                return t;
+            });
+
+            transferService.transfer(USER_ID, new TransferRequest("9999999999", BigDecimal.valueOf(100), null, "1234", null));
+
+            verify(throttleService, never()).release(any(), any(), anyString());
+        }
+
+        @Test
         @DisplayName("refuses to transfer when the sender has no wallet in the recipient's currency")
         void rejectsCurrencyMismatch() {
             Wallet usd = wallet(1L, "1111111111", Currency.USD, USER_ID);
